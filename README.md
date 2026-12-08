@@ -56,7 +56,7 @@ Go to **Actions › Sync Garmin & deploy › Run workflow**. When it finishes (a
 https://<your-username>.github.io/garmin-dashboard/
 ```
 
-On your phone, use **Share › Add to Home Screen** and it opens like an app.
+To install it as an app: on Android Chrome, open **⋮ › Install app**. On iPhone Safari, use **Share › Add to Home Screen**. It then opens full screen with its own icon. If you open it with no signal, it shows the data from your last visit.
 
 ---
 

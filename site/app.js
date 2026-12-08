@@ -568,8 +568,13 @@
       if (!res.ok) throw new Error(res.status);
       data = await res.json();
     } catch (e) {
-      $("latest-name").textContent = "No data yet";
-      $("latest-date").textContent = "The first sync hasn't run. Check the Actions tab in your repo.";
+      if (!navigator.onLine) {
+        $("latest-name").textContent = "You're offline";
+        $("latest-date").textContent = "Open the dashboard again when you have signal.";
+      } else {
+        $("latest-name").textContent = "No data yet";
+        $("latest-date").textContent = "The first sync hasn't run. Check the Actions tab in your repo.";
+      }
       return;
     }
     RUNS = (data.runs || []).filter((r) => r.start).map((r) => ({ ...r, date: parseLocal(r.start) }))
@@ -603,4 +608,9 @@
   }
 
   boot();
+
+  // Installable as an app ("Install" / "Add to Home screen")
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
 })();
