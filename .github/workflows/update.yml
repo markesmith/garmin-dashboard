@@ -5,6 +5,11 @@ on:
     # every 30 min, 05:00–22:30 UTC (GitHub may delay scheduled runs by a few minutes)
     - cron: "*/30 5-22 * * *"
   workflow_dispatch:      # "Run workflow" button = refresh now
+    inputs:
+      full_refresh:
+        description: "Re-download the whole history"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["site/**", "scripts/**", ".github/workflows/**"]
@@ -21,6 +26,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -41,7 +47,9 @@ jobs:
           TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
           GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
-          HISTORY_YEARS: ${{ vars.HISTORY_YEARS || '3' }}
+          HISTORY_START: ${{ vars.HISTORY_START || '2000-01-01' }}
+          FULL_REFRESH: ${{ inputs.full_refresh }}
+          PREVIOUS_DATA_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data.json
           PRIVACY_TRIM_M: ${{ vars.PRIVACY_TRIM_M || '200' }}
         run: python scripts/fetch_garmin.py
 

@@ -5,8 +5,8 @@ A clean, phone-friendly page that shows only the running numbers that matter, pu
 - **Latest run**: distance, average pace, average HR and a route map
 - **This week** (Mon–Sun): total km, with a day-by-day strip
 - **Averages**: distance per run, pace and HR for this week or this month
-- **Volume**: bar chart with km above each bar, by week, month or year
-- **Recent runs**: the last 10 days. Tap one to see it on the map.
+- **Volume**: bar chart with km above each bar and week numbers, by week, month or year. Tap a bar to list that period's runs.
+- **Recent runs**: the last 10 days, or the runs from the bar you tapped. Tap a run to show it at the top.
 
 ## How it works
 
@@ -65,11 +65,17 @@ On your phone, use **Share › Add to Home Screen** and it opens like an app.
 - Your run data is **not committed** to the repo. It only exists in the published page.
 - The Garmin token is stored encrypted (`state/tokens.enc`) and can only be decrypted with your `TOKEN_KEY` secret. That's how the token keeps refreshing itself between runs.
 
+## How syncing works
+
+Your whole history is downloaded once. After that, each sync re-checks only the last 6 weeks and reuses the rest, so it takes seconds. Once a week it re-downloads everything to pick up older edits or deletions. To force that now, use **Run workflow** and tick **Re-download the whole history**.
+
+Route maps are kept for the latest run and the last 10 days.
+
 ## Settings (optional repository variables)
 
 | Variable | Default | What it does |
 |---|---|---|
-| `HISTORY_YEARS` | `3` | How many calendar years the Yearly chart covers |
+| `HISTORY_START` | `2000-01-01` | Ignore activities before this date |
 | `PRIVACY_TRIM_M` | `200` | Metres hidden at the start and end of each route |
 
 ## If it stops updating

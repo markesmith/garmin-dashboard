@@ -7,6 +7,7 @@
   const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 
   // ---------- helpers ----------
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const parseLocal = (s) => {               // "YYYY-MM-DD HH:MM:SS" → local Date
     const [d, t = "00:00:00"] = s.split(/[ T]/);
     const [y, m, dd] = d.split("-").map(Number);
@@ -30,7 +31,7 @@
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
     return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
   };
-  const fmtDate = (d) => `${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MONTHS[d.getMonth()]} · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const fmtDate = (d, withYear) => `${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MONTHS[d.getMonth()]}${withYear ? " " + d.getFullYear() : ""} · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const ago = (iso) => {
     const mins = Math.round((Date.now() - new Date(iso)) / 60000);
     if (mins < 1) return "just now";
@@ -117,7 +118,7 @@
     selectedId = run.id;
     $("latest-label").textContent = isLatest ? "Latest run" : "Selected run";
     $("latest-name").textContent = run.name;
-    $("latest-date").textContent = fmtDate(run.date);
+    $("latest-date").textContent = fmtDate(run.date, run.date.getFullYear() !== new Date().getFullYear());
     $("latest-km").textContent = fmtKm(run.km, 2);
     $("latest-pace").textContent = fmtPace(run.secs, run.km);
     $("latest-hr").textContent = run.hr ?? "—";
@@ -194,6 +195,14 @@
   }
 
   // ---------- volume chart ----------
+  const isoWeek = (d) => {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const day = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - day);
+    const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    return Math.ceil(((t - y0) / 86400000 + 1) / 7);
+  };
+
   function buckets(mode, today) {
     const out = [];
     if (mode === "week") {
@@ -202,10 +211,11 @@
       for (let i = n - 1; i >= 0; i--) {
         const from = addDays(thisMon, -7 * i), to = addDays(from, 7);
         const prev = addDays(from, -7);
+        const wk = isoWeek(from);
         out.push({
-          from, to,
+          from, to, wk,
           x: i === n - 1 || from.getMonth() !== prev.getMonth() ? MONTHS[from.getMonth()] : "",
-          title: `${dm(from)} – ${dm(addDays(from, 6))}`,
+          title: `Week ${wk} · ${dm(from)} – ${dm(addDays(from, 6))}`,
         });
       }
     } else if (mode === "month") {
@@ -224,77 +234,102 @@
         out.push({ from: new Date(y, 0, 1), to: new Date(y + 1, 0, 1), x: String(y), title: String(y) });
       }
     }
-    // the bucket that contains today is "so far"
     out.forEach((b) => {
-      const s = summarise(inRange(RUNS, b.from, b.to));
-      Object.assign(b, s, { current: today >= b.from && today < b.to });
+      b.runs = inRange(RUNS, b.from, b.to);
+      Object.assign(b, summarise(b.runs), { current: today >= b.from && today < b.to });
     });
     return out;
   }
 
+  let volSel = null;   // index of the bar whose runs are listed below, or null
+
   function renderVolume(mode, today) {
     const bs = buckets(mode, today);
+    if (volSel != null) renderRecent(today);   // switching Weekly/Monthly/Yearly clears the selection
+    volSel = null;
     const max = Math.max(...bs.map((b) => b.km), 1);
-    const H = 170; // px available for the tallest bar
+    const H = 170;
+    const fmtVal = (km) => (km >= 1000 && innerWidth < 480 ? (km / 1000).toFixed(1) + "k" : km.toFixed(0));
+
+    const wrap = $("bars-wrap");
+    wrap.innerHTML = `
+      <div class="bars-inner" style="min-width:${bs.length * (mode === "year" ? 34 : 24)}px">
+        <div class="bars" id="bars" role="img" aria-label="Running volume chart">
+          ${bs.map((b, i) => `
+            <div class="bar" data-i="${i}" tabindex="0" aria-label="${b.title}: ${b.km.toFixed(1)} km">
+              <span class="val">${b.km ? fmtVal(b.km) : ""}</span>
+              <div class="fill${b.km ? "" : " empty"}" style="height:${Math.max((b.km / max) * H, b.km ? 3 : 0)}px"></div>
+            </div>`).join("")}
+        </div>
+        ${mode === "week" ? `<div class="xlabels wk">${bs.map((b) => `<span>${b.wk}</span>`).join("")}</div>` : ""}
+        <div class="xlabels">${bs.map((b) => `<span>${b.x}</span>`).join("")}</div>
+      </div>`;
+    wrap.scrollLeft = wrap.scrollWidth;   // newest on the right, in view
+
     const bars = $("bars");
-    const dp = mode === "week" ? 0 : 0;
-    bars.innerHTML = bs.map((b, i) => `
-      <div class="bar" data-i="${i}" tabindex="0" aria-label="${b.title}: ${b.km.toFixed(1)} km">
-        <span class="val">${b.km ? b.km.toFixed(dp) : ""}</span>
-        <div class="fill${b.km ? "" : " empty"}" style="height:${Math.max((b.km / max) * H, b.km ? 3 : 0)}px"></div>
-      </div>`).join("");
-
-    let xl = bars.nextElementSibling;
-    if (!xl || !xl.classList.contains("xlabels")) {
-      xl = document.createElement("div");
-      xl.className = "xlabels";
-      bars.after(xl);
-    }
-    xl.innerHTML = bs.map((b) => `<span>${b.x}</span>`).join("");
-
-    const detail = (b) => {
-      const avgPace = fmtPace(b.secs, b.km);
-      return `<b>${b.title}</b>${b.current ? " (so far)" : ""} · <b>${b.km.toFixed(1)} km</b> · ${b.n} run${b.n === 1 ? "" : "s"}${b.n ? ` · ${avgPace} /km` : ""}`;
+    const detail = (b) => `<b>${b.title}</b>${b.current ? " (so far)" : ""} · <b>${b.km.toFixed(1)} km</b> · ${b.n} run${b.n === 1 ? "" : "s"}${b.n ? ` · ${fmtPace(b.secs, b.km)} /km` : ""}`;
+    const hint = `<span class="hint">${matchMedia("(hover: hover)").matches ? "Click" : "Tap"} a bar to list its runs</span>`;
+    const paint = (i, preview) => {
+      const b = bs[i ?? bs.length - 1];
+      $("vol-detail").innerHTML = detail(b) + (volSel == null && !preview ? hint : "");
+      const hl = preview ?? volSel;
+      bars.classList.toggle("sel", hl != null);
+      bars.querySelectorAll(".bar").forEach((el, j) => {
+        el.classList.toggle("sel", j === hl);
+        el.classList.toggle("picked", j === volSel);
+      });
     };
-    const cur = bs[bs.length - 1];
-    const setDefault = () => { $("vol-detail").innerHTML = detail(cur); bars.classList.remove("sel"); bars.querySelectorAll(".bar").forEach((el) => el.classList.remove("sel")); };
-    setDefault();
+    paint(null);
 
     bars.querySelectorAll(".bar").forEach((el) => {
-      const b = bs[+el.dataset.i];
-      const on = () => {
-        $("vol-detail").innerHTML = detail(b);
-        bars.classList.add("sel");
-        bars.querySelectorAll(".bar").forEach((x) => x.classList.toggle("sel", x === el));
-      };
-      el.addEventListener("mouseenter", on);
-      el.addEventListener("focus", on);
-      el.addEventListener("click", on);
+      const i = +el.dataset.i;
+      el.addEventListener("mouseenter", () => paint(i, i));
+      el.addEventListener("click", () => {
+        volSel = volSel === i ? null : i;
+        paint(volSel);
+        if (volSel == null) renderRecent(today);
+        else {
+          const b = bs[i];
+          renderList(b.runs, b.title, b.n ? `${b.n} run${b.n === 1 ? "" : "s"} · ${b.km.toFixed(1)} km` : "", true);
+        }
+      });
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); } });
     });
-    bars.onmouseleave = setDefault;
+    bars.onmouseleave = () => paint(volSel);
+    $("list-reset").onclick = () => { volSel = null; paint(null); renderRecent(today); };
   }
 
-  // ---------- recent list ----------
+  // ---------- run list (recent runs, or the runs in a selected bar) ----------
   function renderRecent(today) {
     const from = addDays(startOfDay(today), -9);
-    const recent = RUNS.filter((r) => r.date >= from);
+    renderList(RUNS.filter((r) => r.date >= from), "Recent runs", "Last 10 days", false);
+  }
+
+  function renderList(runs, title, sub, filtered) {
+    $("list-title").textContent = title;
+    $("list-sub").textContent = sub;
+    $("list-reset").hidden = !filtered;
     const ul = $("recent");
-    if (!recent.length) { ul.innerHTML = `<li class="empty-note">No runs in the last 10 days.</li>`; return; }
-    ul.innerHTML = recent.map((r) => `
-      <li data-id="${r.id}">
+    ul.classList.toggle("long", runs.length > 12);
+    ul.scrollTop = 0;
+    if (!runs.length) {
+      ul.innerHTML = `<li class="empty-note">${filtered ? "No runs in this period." : "No runs in the last 10 days."}</li>`;
+      return;
+    }
+    const showYear = runs.some((r) => r.date.getFullYear() !== new Date().getFullYear());
+    ul.innerHTML = runs.map((r) => `
+      <li data-id="${r.id}"${r.id === selectedId && r !== RUNS[0] ? ' class="sel"' : ""}>
         <div class="r-name">${escapeHtml(r.name)}</div>
         <div class="r-km">${fmtKm(r.km, 2)} <span class="unit">km</span></div>
-        <div class="r-date">${fmtDate(r.date)}</div>
+        <div class="r-date">${fmtDate(r.date, showYear)}</div>
         <div class="r-meta">${fmtPace(r.secs, r.km)} /km · ${r.hr ? r.hr + " bpm" : "— bpm"} · ${fmtDur(r.secs)}</div>
       </li>`).join("");
     ul.querySelectorAll("li[data-id]").forEach((li) => li.addEventListener("click", () => {
       const run = RUNS.find((r) => r.id === +li.dataset.id);
       showRun(run, run === RUNS[0]);
-      document.querySelector(".latest").scrollIntoView({ behavior: "smooth", block: "start" });
+      document.querySelector(".map-card").scrollIntoView({ behavior: "smooth", block: "start" });
     }));
   }
-
-  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // ---------- segmented controls ----------
   function wireSeg(target, fn) {

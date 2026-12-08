@@ -74,17 +74,16 @@ label { display: block; font-size: 12px; color: var(--ink-2); margin-top: 1px; }
 .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 650; }
 
 /* latest run */
-.latest { padding: 0; overflow: hidden; display: grid; grid-template-columns: 1fr; }
+.map-card { padding: 0; overflow: hidden; }
 .map { height: 240px; background: var(--track); }
-.latest-body { padding: 16px 18px 18px; }
+.latest .stats4 { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 720px) {
-  .latest { grid-template-columns: 1.15fr 1fr; }
-  .map { height: 100%; min-height: 280px; }
-  .latest-body { padding: 22px; align-self: center; }
+  .map-card .map { height: 100%; min-height: 300px; }
+  .latest { display: flex; flex-direction: column; justify-content: center; }
 }
 .map-empty { display: flex; align-items: center; justify-content: center; color: var(--ink-2); font-size: 14px; }
 .leaflet-container { background: var(--track); font: inherit; }
-.link { background: none; border: 0; color: var(--accent); font: inherit; padding: 12px 0 0; cursor: pointer; }
+.link { background: none; border: 0; color: var(--accent); font: inherit; padding: 12px 0 0; cursor: pointer; text-align: left; }
 
 /* segmented control */
 .seg { display: inline-flex; background: var(--track); border-radius: 999px; padding: 3px; }
@@ -105,6 +104,7 @@ label { display: block; font-size: 12px; color: var(--ink-2); margin-top: 1px; }
 
 /* volume bars */
 .vol-detail { font-size: 13px; color: var(--ink-2); margin: 2px 0 6px; min-height: 18px; }
+@media (max-width: 480px) { .vol-detail { min-height: 36px; } }
 .vol-detail b { color: var(--ink); }
 .bars {
   display: flex; align-items: stretch; gap: 2px; height: 200px; padding-top: 4px;
@@ -117,7 +117,16 @@ label { display: block; font-size: 12px; color: var(--ink-2); margin-top: 1px; }
 .bars:hover .bar .fill, .bars.sel .bar .fill { opacity: .45; }
 .bars .bar:hover .fill, .bars .bar.sel .fill { opacity: 1; }
 .bar.cur .fill { background: repeating-linear-gradient(135deg, var(--accent) 0 5px, color-mix(in srgb, var(--accent) 72%, var(--card)) 5px 8px); }
+.bars-wrap { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
 .xlabels { display: flex; gap: 2px; margin-top: 6px; }
+.xlabels.wk span { color: var(--ink); font-size: 11px; font-weight: 500; }
+.xlabels.wk + .xlabels { margin-top: 2px; }
+.bars.sel .bar.picked .fill { opacity: 1; }
+.bar.picked .val { color: var(--accent); }
+.vol-detail .hint { margin-left: 8px; opacity: .8; }
+@media (max-width: 480px) { .vol-detail .hint { display: block; margin-left: 0; } }
+.recent.long { max-height: 620px; overflow-y: auto; }
+.list-reset { padding: 0 0 8px; font-size: 14px; }
 .xlabels span { flex: 1 1 0; min-width: 0; text-align: center; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: visible; }
 @media (max-width: 480px) { .bar .val { font-size: 10px; } }
 
@@ -155,3 +164,7 @@ footer a { color: inherit; }
 .map.full .leaflet-bottom { bottom: env(safe-area-inset-bottom); }
 .map.full .leaflet-top { top: env(safe-area-inset-top); }
 body.map-open { overflow: hidden; }
+
+/* run list header: let the summary drop under the title on narrow screens */
+#list-title + #list-sub { white-space: nowrap; }
+.card-head:has(#list-title) { flex-wrap: wrap; row-gap: 2px; }

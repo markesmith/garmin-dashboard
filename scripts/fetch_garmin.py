@@ -16,6 +16,7 @@ import json
 import math
 import os
 import sys
+import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -26,7 +27,10 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE_FILE = ROOT / "state" / "tokens.enc"
 OUT_FILE = ROOT / "site" / "data.json"
 
-HISTORY_YEARS = int(os.getenv("HISTORY_YEARS", "3"))      # how far back the volume chart goes
+HISTORY_START = os.getenv("HISTORY_START") or "2000-01-01"  # fetch everything from this date
+PREVIOUS_DATA_URL = os.getenv("PREVIOUS_DATA_URL", "")     # the live data.json, reused so each sync is quick
+RECENT_DAYS = 42                                          # each sync re-checks this many days (catches edits/deletes)
+FULL_REFRESH_DAYS = 7                                     # ...and re-downloads the whole history this often
 MAP_DAYS = int(os.getenv("MAP_DAYS", "10"))               # runs in this window get a route map
 PRIVACY_TRIM_M = float(os.getenv("PRIVACY_TRIM_M", "200"))  # hide this many metres at start/end of each route (0 = off)
 MAX_MAP_POINTS = 500
@@ -178,24 +182,67 @@ def slim(a: dict) -> dict:
     }
 
 
+def load_previous() -> dict | None:
+    """The data.json currently published on the dashboard, if it's usable for an incremental sync."""
+    if not PREVIOUS_DATA_URL or os.getenv("FULL_REFRESH", "").lower() in {"1", "true", "yes"}:
+        return None
+    try:
+        req = urllib.request.Request(PREVIOUS_DATA_URL + f"?t={int(datetime.now().timestamp())}",
+                                     headers={"Cache-Control": "no-cache"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            prev = json.load(resp)
+    except Exception as e:  # noqa: BLE001
+        log(f"No previous data to build on ({type(e).__name__}) - doing a full download.")
+        return None
+    full_at = prev.get("fullAt")
+    if prev.get("historyStart") != HISTORY_START or not full_at:
+        return None
+    if datetime.now(timezone.utc) - datetime.fromisoformat(full_at) > timedelta(days=FULL_REFRESH_DAYS):
+        log("Weekly full re-download.")
+        return None
+    return prev
+
+
+def fetch_runs(g: Garmin, start: str) -> list[dict]:
+    acts = g.get_activities_by_date(start, date.today().isoformat())
+    return [slim(a) for a in acts if is_run(a) and (a.get("distance") or 0) > 0]
+
+
 def main() -> None:
     g = login()
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    start = date.today().replace(month=1, day=1) - timedelta(days=365 * (HISTORY_YEARS - 1))
-    log(f"Fetching activities since {start} ...")
-    acts = g.get_activities_by_date(start.isoformat(), date.today().isoformat())
-    runs = [slim(a) for a in acts if is_run(a) and (a.get("distance") or 0) > 0]
+    prev = load_previous()
+    if prev:
+        since = (date.today() - timedelta(days=RECENT_DAYS)).isoformat()
+        log(f"Incremental sync: fetching activities since {since} ...")
+        fresh = fetch_runs(g, since)
+        old = {r["id"]: r for r in prev.get("runs", [])}
+        kept = [r for r in prev["runs"] if (r.get("start") or "") < since]
+        runs = kept + fresh
+        full_at = prev["fullAt"]
+    else:
+        log(f"Full sync: fetching all activities since {HISTORY_START} (can take a couple of minutes) ...")
+        runs = fetch_runs(g, HISTORY_START)
+        old = {r["id"]: r for r in (prev or {}).get("runs", [])}
+        full_at = now
     runs.sort(key=lambda r: r["start"] or "", reverse=True)
-    log(f"Found {len(runs)} runs.")
+    log(f"{len(runs)} runs in total.")
 
+    # Route maps for the latest run and anything in the last MAP_DAYS; reuse ones we already have.
     cutoff = (datetime.now() - timedelta(days=MAP_DAYS)).strftime("%Y-%m-%d")
     for i, r in enumerate(runs):
         if i == 0 or (r["start"] or "") >= cutoff:
-            r["route"] = route_for(g, r["id"])
+            had = old.get(r["id"], {})
+            r["route"] = had["route"] if "route" in had and had["route"] is not None else route_for(g, r["id"])
+        else:
+            r.pop("route", None)
 
     OUT_FILE.parent.mkdir(exist_ok=True)
     OUT_FILE.write_text(json.dumps({
-        "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "updated": now,
+        "fullAt": full_at,
+        "historyStart": HISTORY_START,
         "runs": runs,
     }, separators=(",", ":")))
     log(f"Wrote {OUT_FILE.relative_to(ROOT)} ({OUT_FILE.stat().st_size // 1024} KB)")

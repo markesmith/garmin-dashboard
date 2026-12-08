@@ -19,10 +19,12 @@
       <span id="updated" class="muted"></span>
     </header>
 
-    <!-- Latest run -->
-    <section class="card latest">
-      <div id="map" class="map" aria-label="Route map"></div>
-      <div class="latest-body">
+    <!-- Latest run: map + stats, same columns as the cards below -->
+    <div class="grid2">
+      <section class="card map-card">
+        <div id="map" class="map" aria-label="Route map"></div>
+      </section>
+      <section class="card latest">
         <div class="eyebrow" id="latest-label">Latest run</div>
         <h2 id="latest-name">—</h2>
         <div class="muted" id="latest-date"></div>
@@ -33,8 +35,8 @@
           <div><span class="big" id="latest-time">—</span><label>Time</label></div>
         </div>
         <button id="back-latest" class="link" hidden>← Back to latest run</button>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <div class="grid2">
       <!-- This week -->
@@ -78,15 +80,16 @@
         </div>
       </div>
       <div class="vol-detail" id="vol-detail">&nbsp;</div>
-      <div class="bars" id="bars" role="img" aria-label="Running volume chart"></div>
+      <div class="bars-wrap" id="bars-wrap"></div>
     </section>
 
     <!-- Recent -->
     <section class="card">
       <div class="card-head">
-        <h3>Recent runs</h3>
-        <span class="muted">Last 10 days</span>
+        <h3 id="list-title">Recent runs</h3>
+        <span class="muted" id="list-sub">Last 10 days</span>
       </div>
+      <button id="list-reset" class="link list-reset" hidden>← Back to recent runs</button>
       <ul class="recent" id="recent"></ul>
     </section>
 
