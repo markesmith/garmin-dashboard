@@ -33,7 +33,7 @@ jobs:
           cache: pip
 
       - name: Install
-        run: pip install --upgrade garminconnect curl_cffi cryptography
+        run: pip install --upgrade -r requirements.txt
 
       - name: Fetch runs from Garmin
         env:
