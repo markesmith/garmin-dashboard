@@ -55,6 +55,9 @@ jobs:
             git push
           fi
 
+      - name: Stamp file versions (so browsers load the newest code)
+        run: sed -i "s/__V__/${GITHUB_SHA::8}/g" site/index.html
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
