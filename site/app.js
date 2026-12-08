@@ -280,7 +280,29 @@
             ${anyEle ? `<td>${m(l.minEle)}</td><td>${m(l.maxEle)}</td>` : ""}
           </tr>`;
         }).join("")}</tbody>
+        ${laps.length > 1 ? avgRow(laps, anyEle, m, dash) : ""}
       </table></div>`;
+  }
+
+  // Bottom row: averages across laps. Pace and HR are weighted by time (so a short lap counts less),
+  // matching how Garmin averages a whole run; the other columns are plain means of the laps.
+  function avgRow(laps, anyEle, m, dash) {
+    const mean = (vals) => { const v = vals.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const totKm = laps.reduce((a, l) => a + l.km, 0);
+    const totS = laps.reduce((a, l) => a + l.secs, 0);
+    const hrL = laps.filter((l) => l.hr != null && l.secs > 0);
+    const hrT = hrL.reduce((a, l) => a + l.secs, 0);
+    const hr = hrT ? Math.round(hrL.reduce((a, l) => a + l.hr * l.secs, 0) / hrT) : null;
+    const r = (v) => (v == null ? null : Math.round(v));
+    return `<tfoot><tr>
+      <td>Avg</td>
+      <td>${fmtKm(totKm / laps.length, 2)}<span class="u">km</span></td>
+      <td>${fmtDur(totS / laps.length)}</td>
+      <td class="pace">${fmtPace(totS, totKm)}<span class="u">/km</span></td>
+      <td>${hr ?? dash}</td>
+      <td>${r(mean(laps.map((l) => l.maxHr))) ?? dash}</td>
+      ${anyEle ? `<td>${m(r(mean(laps.map((l) => l.minEle))))}</td><td>${m(r(mean(laps.map((l) => l.maxEle))))}</td>` : ""}
+    </tr></tfoot>`;
   }
 
   function renderLaps(detail, run) {

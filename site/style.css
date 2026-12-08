@@ -212,3 +212,10 @@ body.map-open { overflow: hidden; }
   .laps { font-size: 12.5px; }
   .laps th, .laps td { padding: 8px 4px; }
 }
+
+/* averages row */
+.laps tfoot td { font-weight: 650; border-top: 2px solid var(--line); border-bottom: 0; background: var(--track); }
+.laps tfoot td:first-child { background: var(--track); border-radius: 8px 0 0 8px; }
+.laps tfoot td:last-child { border-radius: 0 8px 8px 0; }
+.laps tr:last-child td { border-bottom: 0; }
+.laps tbody tr:last-child td { border-bottom: 0; }
