@@ -160,8 +160,75 @@ def encode_polyline(points: list) -> str:
     return "".join(out)
 
 
-def route_for(g: Garmin, activity_id: int) -> str | None:
-    details = g.get_activity_details(activity_id, maxchart=10, maxpoly=4000)
+DETAIL_VERSION = 2          # bump to make the sync re-fetch every run's file
+SERIES_STEP_M = 20         # keep one sample per ~20 m for Auto Laps
+SERIES_MAX_POINTS = 3000
+
+
+def series_from(details: dict) -> dict | None:
+    """Distance/time/HR/elevation along the run, thinned to one sample per ~20 m,
+    so the dashboard can split the run into laps of any distance. Delta-encoded to stay small."""
+    descs = (details or {}).get("metricDescriptors") or []
+    rows = (details or {}).get("activityDetailMetrics") or []
+    idx = {d.get("key"): d.get("metricsIndex") for d in descs}
+    di = idx.get("sumDistance")
+    ti = idx.get("sumDuration", idx.get("sumMovingDuration", idx.get("sumElapsedDuration")))
+    hi, ei = idx.get("directHeartRate"), idx.get("directElevation")
+    if di is None or ti is None or not rows:
+        if rows:
+            log(f"  no distance/time series (keys: {sorted(k for k in idx if k)[:20]})")
+        return None
+
+    def get(m, i):
+        try:
+            v = m[i] if i is not None else None
+            return None if v is None else float(v)
+        except (IndexError, TypeError, ValueError):
+            return None
+
+    pts = []
+    for r in rows:
+        m = r.get("metrics") or []
+        d, t = get(m, di), get(m, ti)
+        if d is None or t is None:
+            continue
+        if pts and (d < pts[-1][0] or t < pts[-1][1]):
+            continue
+        pts.append((d, t, get(m, hi), get(m, ei)))
+    if len(pts) < 2:
+        return None
+    eles = [p[3] for p in pts if p[3] is not None]
+    cm = bool(eles) and max(abs(e) for e in eles) > 9000      # guard against centimetres
+
+    step = max(SERIES_STEP_M, pts[-1][0] / SERIES_MAX_POINTS)
+    kept = [pts[0]]
+    for p in pts[1:-1]:
+        if p[0] - kept[-1][0] >= step:
+            kept.append(p)
+    kept.append(pts[-1])
+
+    D, T, H, E = [], [], [], []
+    pd = pt = 0
+    for d, t, h, e in kept:
+        di_, ti_ = round(d), round(t)
+        D.append(di_ - pd); T.append(ti_ - pt); pd, pt = di_, ti_
+        H.append(round(h) if h else 0)
+        E.append(None if e is None else round(e / 100 if cm else e))
+    out = {"d": D, "t": T}
+    if any(H):
+        out["hr"] = H
+    if any(e is not None for e in E):
+        out["e"] = E
+    return out
+
+
+def route_and_series(g: Garmin, activity_id: int) -> tuple[str | None, dict | None]:
+    details = g.get_activity_details(activity_id, maxchart=4000, maxpoly=4000)
+    series = series_from(details)
+    return route_from(g, activity_id, details), series
+
+
+def route_from(g: Garmin, activity_id: int, details: dict) -> str | None:
     poly = ((details or {}).get("geoPolylineDTO") or {}).get("polyline") or []
     pts = [(p["lat"], p["lon"]) for p in poly if p.get("lat") is not None and p.get("lon") is not None]
     if len(pts) < 2:
@@ -211,7 +278,8 @@ def laps_for(g: Garmin, activity_id: int) -> list | None:
 def write_details(g: Garmin, run_id: int) -> None:
     """Fetch route + laps for one run and save site/runs/<id>.json. Raises if Garmin errors, so it's retried later."""
     RUNS_DIR.mkdir(exist_ok=True)
-    detail = {"route": route_for(g, run_id), "laps": laps_for(g, run_id)}
+    route, series = route_and_series(g, run_id)
+    detail = {"v": DETAIL_VERSION, "route": route, "laps": laps_for(g, run_id), "s": series}
     (RUNS_DIR / f"{run_id}.json").write_text(json.dumps(detail, separators=(",", ":")))
 
 
@@ -278,7 +346,12 @@ def main() -> None:
 
     # Route + laps: every run from the recent window straight away, plus a few older ones per sync
     # (newest first) so the back catalogue fills in slowly without hammering Garmin.
-    have = {int(f.stem) for f in RUNS_DIR.glob("*.json")} if RUNS_DIR.exists() else set()
+    def current(f: Path) -> bool:
+        try:
+            return json.loads(f.read_text()).get("v", 1) >= DETAIL_VERSION
+        except Exception:  # noqa: BLE001
+            return False
+    have = {int(f.stem) for f in RUNS_DIR.glob("*.json") if current(f)} if RUNS_DIR.exists() else set()
     recent_cut = (date.today() - timedelta(days=RECENT_DAYS)).isoformat()
     missing = [r for r in runs if r["id"] not in have]
     todo = [r for r in missing if (r["start"] or "") >= recent_cut]
@@ -294,7 +367,7 @@ def main() -> None:
             if "404" in str(e) or "NotFound" in type(e).__name__:
                 # Garmin has nothing for this one - record that so it isn't retried forever.
                 RUNS_DIR.mkdir(exist_ok=True)
-                (RUNS_DIR / f"{r['id']}.json").write_text('{"route":null,"laps":null}')
+                (RUNS_DIR / f"{r['id']}.json").write_text(json.dumps({"v": DETAIL_VERSION, "route": None, "laps": None, "s": None}))
                 have.add(r["id"])
                 continue
             fails += 1

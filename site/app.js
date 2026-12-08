@@ -201,22 +201,66 @@
     }
   }
 
-  function renderLaps(detail, run) {
-    $("laps-title").textContent = `Laps · ${run.name}`;
-    const body = $("laps-body");
-    if (!detail) { body.innerHTML = `<div class="laps-note">${run.d ? "Loading…" : "Laps for this run haven't synced yet."}</div>`; return; }
-    const laps = detail.laps || [];
-    if (!laps.length) { body.innerHTML = `<div class="laps-note">No lap data for this run.</div>`; return; }
+  // Auto Laps: split the run every N metres using the distance/time/HR/elevation series.
+  let lapsMode = "watch";
+  let autoSplit = 1000;
+  try { autoSplit = +localStorage.getItem("auto-split") || 1000; } catch (_) {}
+  const SPLITS = [[400, "400 m"], [500, "0.5 km"], [1000, "1 km"], [1609.34, "1 mi"], [2000, "2 km"], [5000, "5 km"]];
 
-    const paces = laps.map((l) => (l.km > 0.05 ? l.secs / l.km : null));
+  function decodeSeries(sr) {
+    const n = sr.d.length, D = new Array(n), T = new Array(n);
+    let d = 0, t = 0;
+    for (let i = 0; i < n; i++) { d += sr.d[i]; t += sr.t[i]; D[i] = d; T[i] = t; }
+    return { D, T, H: sr.hr || null, E: sr.e || null };
+  }
+
+  function autoLaps(sr, split) {
+    const { D, T, H, E } = decodeSeries(sr);
+    const total = D[D.length - 1];
+    const at = (x, arr) => {                       // value of arr at distance x (linear interpolation)
+      let lo = 0, hi = D.length - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (D[mid] <= x) lo = mid; else hi = mid; }
+      const span = D[hi] - D[lo];
+      const f = span > 0 ? Math.min(1, Math.max(0, (x - D[lo]) / span)) : 0;
+      const a = arr[lo], b = arr[hi];
+      if (a == null || b == null) return a ?? b;
+      return a + (b - a) * f;
+    };
+    const laps = [];
+    for (let k = 0, a = 0; a < total - 10; k++, a = k * split) {
+      const b = Math.min(a + split, total);
+      const secs = at(b, T) - at(a, T);
+      let hrSum = 0, hrT = 0, maxHr = null, minE = null, maxE = null;
+      if (E) for (const v of [at(a, E), at(b, E)]) if (v != null) { minE = Math.min(minE ?? v, v); maxE = Math.max(maxE ?? v, v); }
+      for (let j = 1; j < D.length; j++) {
+        if (D[j] <= a) continue;
+        if (D[j - 1] >= b) break;
+        const dt = T[j] - T[j - 1];
+        if (H && H[j]) { hrSum += H[j] * dt; hrT += dt; maxHr = Math.max(maxHr ?? 0, H[j]); }
+        if (E && E[j] != null && D[j] <= b) { minE = Math.min(minE ?? E[j], E[j]); maxE = Math.max(maxE ?? E[j], E[j]); }
+      }
+      laps.push({
+        n: k + 1, km: (b - a) / 1000, secs,
+        hr: hrT ? Math.round(hrSum / hrT) : null, maxHr,
+        minEle: minE == null ? null : Math.round(minE), maxEle: maxE == null ? null : Math.round(maxE),
+      });
+    }
+    return laps;
+  }
+
+  function lapsTable(laps) {
+    const paces = laps.map((l) => (l.km > 0.05 && l.secs > 0 ? l.secs / l.km : null));
     // fastest/slowest among proper laps (a short final lap shouldn't steal the highlight)
-    const full = paces.filter((p, i) => p && laps[i].km >= 0.5);
+    const maxKm = Math.max(...laps.map((l) => l.km));
+    const proper = (i) => laps[i].km >= Math.min(0.5, maxKm * 0.5);
+    const full = paces.filter((p, i) => p && proper(i));
     const valid = full.length ? full : paces.filter((p) => p);
     const fastest = Math.min(...valid), slowest = Math.max(...valid);
     const anyEle = laps.some((l) => l.minEle != null || l.maxEle != null);
     const dash = "—";
     const hd = (long, short) => `<span class="hl">${long}</span><span class="hs">${short}</span>`;
-    body.innerHTML = `
+    const m = (v) => (v == null ? dash : `${v}<span class="u">m</span>`);
+    return `
       <div class="laps-wrap"><table class="laps">
         <thead><tr>
           <th>Lap</th><th>${hd("Distance", "Km")}</th><th>Time</th><th>Pace</th><th>${hd("Avg HR", "HR")}</th><th>${hd("Max HR", "Max")}</th>
@@ -224,19 +268,62 @@
         </tr></thead>
         <tbody>${laps.map((l, i) => {
           const p = paces[i];
-          const w = p && slowest > fastest ? 8 + 30 * (1 - (p - fastest) / (slowest - fastest)) : 24;
-          return `<tr class="${p === fastest && laps.length > 1 && (laps[i].km >= 0.5 || !full.length) ? "fast" : ""}">
+          const w = p && slowest > fastest ? 8 + 30 * (1 - Math.min(1, Math.max(0, (p - fastest) / (slowest - fastest)))) : 24;
+          const fast = p === fastest && laps.length > 1 && (proper(i) || !full.length);
+          return `<tr class="${fast ? "fast" : ""}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
             <td>${fmtDur(l.secs)}</td>
             <td class="pace">${p ? `<span class="pbar" style="width:${w.toFixed(0)}px"></span>` : ""}${fmtPace(l.secs, l.km)}<span class="u">/km</span></td>
             <td>${l.hr ?? dash}</td>
             <td>${l.maxHr ?? dash}</td>
-            ${anyEle ? `<td>${l.minEle ?? dash}${l.minEle != null ? '<span class="u">m</span>' : ""}</td><td>${l.maxEle ?? dash}${l.maxEle != null ? '<span class="u">m</span>' : ""}</td>` : ""}
+            ${anyEle ? `<td>${m(l.minEle)}</td><td>${m(l.maxEle)}</td>` : ""}
           </tr>`;
         }).join("")}</tbody>
-      </table></div>
-      <div class="laps-note">${laps.length} laps · fastest lap highlighted<span class="hl"> · bar length shows relative pace</span></div>`;
+      </table></div>`;
+  }
+
+  function renderLaps(detail, run) {
+    const body = $("laps-body");
+    $("laps-title").textContent = `Laps · ${run.name}`;
+    if (!detail) { body.innerHTML = `<div class="laps-note">${run.d ? "Loading…" : "Laps for this run haven't synced yet."}</div>`; return; }
+
+    const watch = detail.laps || [];
+    const series = detail.s && detail.s.d && detail.s.d.length > 1 ? detail.s : null;
+    const mode = series && (lapsMode === "auto" || !watch.length) ? "auto" : "watch";
+
+    if (mode === "watch") {
+      if (!watch.length) { body.innerHTML = `<div class="laps-note">No lap data for this run.</div>`; return; }
+      body.innerHTML = lapsTable(watch) + `
+        <div class="laps-foot">
+          ${series ? `<button class="pill" id="auto-laps-btn">Auto Laps</button>` : ""}
+          <span class="laps-note">${watch.length} lap${watch.length === 1 ? "" : "s"} from your watch · fastest highlighted<span class="hl"> · bar shows relative pace</span>
+          ${series ? "" : (watch.length === 1 ? "<br>Auto Laps will be available once this run's detailed data has synced." : "")}</span>
+        </div>`;
+      const btn = $("auto-laps-btn");
+      if (btn) btn.onclick = () => { lapsMode = "auto"; renderLaps(detail, run); };
+      return;
+    }
+
+    const laps = autoLaps(series, autoSplit);
+    const label = (SPLITS.find(([v]) => Math.abs(v - autoSplit) < 1) || [0, `${autoSplit / 1000} km`])[1];
+    $("laps-title").textContent = `Auto laps · ${label} · ${run.name}`;
+    body.innerHTML = `
+      <div class="seg split-seg" role="tablist" aria-label="Split distance">
+        ${SPLITS.map(([v, l]) => `<button data-v="${v}" class="${Math.abs(v - autoSplit) < 1 ? "on" : ""}">${l}</button>`).join("")}
+      </div>
+      ${lapsTable(laps)}
+      <div class="laps-foot">
+        ${watch.length ? `<button class="link" id="watch-laps-btn">← Watch laps (${watch.length})</button>` : ""}
+        <span class="laps-note">Split every ${label} from the run's recorded data · fastest highlighted</span>
+      </div>`;
+    body.querySelectorAll(".split-seg button").forEach((b) => b.onclick = () => {
+      autoSplit = +b.dataset.v;
+      try { localStorage.setItem("auto-split", autoSplit); } catch (_) {}
+      renderLaps(detail, run);
+    });
+    const back = $("watch-laps-btn");
+    if (back) back.onclick = () => { lapsMode = "watch"; renderLaps(detail, run); };
   }
 
   // ---------- this week ----------
