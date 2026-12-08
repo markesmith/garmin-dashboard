@@ -36,7 +36,7 @@ body {
 main {
   max-width: 980px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 16px 40px;
+  padding: max(16px, env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 14px;
