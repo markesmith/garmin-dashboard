@@ -225,3 +225,19 @@ body.map-open { overflow: hidden; }
 .laps tfoot td:last-child { border-radius: 0 8px 8px 0; }
 .laps tr:last-child td { border-bottom: 0; }
 .laps tbody tr:last-child td { border-bottom: 0; }
+
+/* search */
+.search { position: relative; display: flex; align-items: center; margin: 2px 0 10px; }
+.search svg { position: absolute; left: 12px; color: var(--ink-2); pointer-events: none; }
+.search input {
+  width: 100%; font: inherit; font-size: 16px; /* 16px stops iPhone zooming in */
+  color: var(--ink); background: var(--track); border: 1px solid transparent; border-radius: 999px;
+  padding: 9px 40px 9px 36px; outline: none; -webkit-appearance: none; appearance: none;
+}
+.search input::-webkit-search-cancel-button { display: none; }
+.search input:focus { border-color: var(--accent); background: var(--card); }
+.search .icon-btn { position: absolute; right: 4px; width: 30px; height: 30px; }
+.recent mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+.more-row { justify-content: center; display: flex !important; cursor: default !important; }
+.more-row:hover { background: none !important; }
+.more-row .link { padding: 6px 0; }

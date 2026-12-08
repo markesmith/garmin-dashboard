@@ -108,6 +108,11 @@
         <h3 id="list-title">Recent runs</h3>
         <span class="muted" id="list-sub">Last 10 days</span>
       </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="run-search" type="search" placeholder="Search runs by name" autocomplete="off" enterkeyhint="search" aria-label="Search runs by name">
+        <button id="search-clear" class="icon-btn" aria-label="Clear search" hidden>✕</button>
+      </div>
       <button id="list-reset" class="link list-reset" hidden>← Back to recent runs</button>
       <ul class="recent" id="recent"></ul>
     </section>

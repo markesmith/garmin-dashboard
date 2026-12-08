@@ -33,6 +33,7 @@
     return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
   };
   const fmtDate = (d, withYear) => `${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MONTHS[d.getMonth()]}${withYear ? " " + d.getFullYear() : ""} · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const fmtDay = (d) => `${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
   const ago = (iso) => {
     const mins = Math.round((Date.now() - new Date(iso)) / 60000);
     if (mins < 1) return "just now";
@@ -487,6 +488,7 @@
       const i = +el.dataset.i;
       el.addEventListener("mouseenter", () => paint(i, i));
       el.addEventListener("click", () => {
+        clearSearchBox();
         volSel = volSel === i ? null : i;
         paint(volSel);
         if (volSel == null) renderRecent(today);
@@ -498,7 +500,25 @@
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); } });
     });
     bars.onmouseleave = () => paint(volSel);
-    $("list-reset").onclick = () => { volSel = null; paint(null); renderRecent(today); };
+    clearBarSel = () => { if (volSel != null) { volSel = null; paint(null); } };
+    $("list-reset").onclick = () => { clearSearchBox(); clearBarSel(); renderRecent(today); };
+  }
+
+  // ---------- search ----------
+  let clearBarSel = () => {};
+  const clearSearchBox = () => { const q = $("run-search"); if (q.value) q.value = ""; $("search-clear").hidden = true; };
+
+  function runSearch(raw, today) {
+    const q = raw.trim().toLowerCase();
+    $("search-clear").hidden = !raw;
+    if (!q) { renderRecent(today); return; }
+    clearBarSel();
+    const words = q.split(/\s+/);
+    const hits = RUNS.filter((r) => { const n = (r.name || "").toLowerCase(); return words.every((w) => n.includes(w)); });
+    const km = hits.reduce((a, r) => a + r.km, 0);
+    renderList(hits, `“${raw.trim()}”`,
+      hits.length ? `${hits.length.toLocaleString()} run${hits.length === 1 ? "" : "s"} · ${Math.round(km).toLocaleString()} km` : "",
+      true, { empty: "No runs with that in the name.", words });
   }
 
   // ---------- run list (recent runs, or the runs in a selected bar) ----------
@@ -507,7 +527,9 @@
     renderList(RUNS.filter((r) => r.date >= from), "Recent runs", "Last 10 days", false);
   }
 
-  function renderList(runs, title, sub, filtered) {
+  const PAGE = 100;
+
+  function renderList(runs, title, sub, filtered, opts = {}) {
     $("list-title").textContent = title;
     $("list-sub").textContent = sub;
     $("list-reset").hidden = !filtered;
@@ -515,22 +537,38 @@
     ul.classList.toggle("long", runs.length > 12);
     ul.scrollTop = 0;
     if (!runs.length) {
-      ul.innerHTML = `<li class="empty-note">${filtered ? "No runs in this period." : "No runs in the last 10 days."}</li>`;
+      ul.innerHTML = `<li class="empty-note">${opts.empty || (filtered ? "No runs in this period." : "No runs in the last 10 days.")}</li>`;
       return;
     }
     const showYear = runs.some((r) => r.date.getFullYear() !== new Date().getFullYear());
-    ul.innerHTML = runs.map((r) => `
+    const mark = (name) => {
+      let h = escapeHtml(name);
+      if (!opts.words) return h;
+      for (const w of opts.words) {
+        const re = new RegExp(`(${escapeHtml(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
+        h = h.replace(re, "<mark>$1</mark>");
+      }
+      return h;
+    };
+    const item = (r) => `
       <li data-id="${r.id}"${r.id === selectedId && r !== RUNS[0] ? ' class="sel"' : ""}>
-        <div class="r-name">${escapeHtml(r.name)}</div>
+        <div class="r-name">${mark(r.name)}</div>
         <div class="r-km">${fmtKm(r.km, 2)} <span class="unit">km</span></div>
-        <div class="r-date">${fmtDate(r.date, showYear)}</div>
+        <div class="r-date">${showYear ? fmtDay(r.date) : fmtDate(r.date)}</div>
         <div class="r-meta">${fmtPace(r.secs, r.km)} /km · ${r.hr ? r.hr + " bpm" : "— bpm"} · ${fmtDur(r.secs)}</div>
-      </li>`).join("");
-    ul.querySelectorAll("li[data-id]").forEach((li) => li.addEventListener("click", () => {
-      const run = RUNS.find((r) => r.id === +li.dataset.id);
-      showRun(run, run === RUNS[0]);
-      document.querySelector(".map-card").scrollIntoView({ behavior: "smooth", block: "start" });
-    }));
+      </li>`;
+    let shown = 0;
+    const more = () => {
+      ul.querySelector(".more-row")?.remove();
+      ul.insertAdjacentHTML("beforeend", runs.slice(shown, shown + PAGE).map(item).join(""));
+      shown = Math.min(runs.length, shown + PAGE);
+      if (shown < runs.length) {
+        ul.insertAdjacentHTML("beforeend", `<li class="more-row"><button class="link">Show more (${(runs.length - shown).toLocaleString()} left)</button></li>`);
+        ul.querySelector(".more-row button").onclick = more;
+      }
+    };
+    ul.innerHTML = "";
+    more();
   }
 
   // ---------- segmented controls ----------
@@ -588,6 +626,23 @@
     if (RUNS.length) showRun(RUNS[0], true);
     $("back-latest").addEventListener("click", () => showRun(RUNS[0], true));
     $("laps-btn").addEventListener("click", () => setLaps(!lapsOpen()));
+    $("recent").addEventListener("click", (e) => {
+      const li = e.target.closest("li[data-id]");
+      if (!li) return;
+      const run = RUNS.find((r) => r.id === +li.dataset.id);
+      showRun(run, run === RUNS[0]);
+      document.querySelector(".map-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    let searchTimer;
+    $("run-search").addEventListener("input", (e) => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => runSearch(e.target.value, today), 120);
+    });
+    $("run-search").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { clearSearchBox(); renderRecent(today); }
+      if (e.key === "Enter") e.target.blur();          // closes the phone keyboard
+    });
+    $("search-clear").addEventListener("click", () => { clearSearchBox(); renderRecent(today); $("run-search").focus(); });
     $("laps-close").addEventListener("click", () => setLaps(false));
 
     renderWeek(today);

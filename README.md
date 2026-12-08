@@ -9,6 +9,7 @@ A clean, phone-friendly page that shows only the running numbers that matter, pu
 - **Averages**: distance per run, pace and HR for this week or this month
 - **Volume**: bar chart with km above each bar and week numbers, by week, month or year. Tap a bar to list that period's runs.
 - **Recent runs**: the last 10 days, or the runs from the bar you tapped. Tap a run to show it at the top.
+- **Search**: type in the box above the list (for example "session") to list every run whose name contains those words, across your whole history.
 - **Laps**: split time, pace, average and max HR, and min and max elevation for each lap of the selected run.
 - **Auto Laps**: for runs recorded with auto-lap off, splits the run every 400 m, 0.5 km, 1 km, 1 mile, 2 km or 5 km. Pace, HR and elevation are worked out for each split.
 
