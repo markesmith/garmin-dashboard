@@ -42,7 +42,13 @@ main {
   gap: 14px;
 }
 
-.top { display: flex; align-items: baseline; justify-content: space-between; padding: 6px 4px 2px; }
+.top {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline;
+  column-gap: 12px; padding: 6px 4px 2px;
+}
+.top h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.045em; line-height: 1.05; }
+.top #updated { font-size: 13px; white-space: nowrap; }
+.tagline { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); margin-top: 3px; }
 h1 { font-size: 26px; margin: 0; letter-spacing: -0.02em; }
 h2 { font-size: 20px; margin: 2px 0 2px; letter-spacing: -0.01em; }
 h3 { font-size: 15px; margin: 0; font-weight: 650; }

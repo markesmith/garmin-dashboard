@@ -1,4 +1,6 @@
-# Running dashboard
+# kilom
+
+**Stripped back running log for metric runners.**
 
 A clean, phone-friendly page that shows only the running numbers that matter, pulled from Garmin Connect.
 

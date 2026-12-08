@@ -1,4 +1,4 @@
-/* Running dashboard — reads data.json produced by scripts/fetch_garmin.py */
+/* kilom — stripped back running log. Reads data.json produced by scripts/fetch_garmin.py */
 (() => {
   "use strict";
 
