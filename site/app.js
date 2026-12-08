@@ -71,6 +71,46 @@
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     map.attributionControl.setPrefix(false);
+    addFullscreenControl();
+  }
+
+  // Expand the map to fill the window. (A CSS overlay rather than the Fullscreen API,
+  // because iPhone Safari doesn't allow fullscreen for anything but video.)
+  const ICON_EXPAND = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  let isFull = false, fsBtn;
+
+  function setFull(on) {
+    isFull = on;
+    $("map").classList.toggle("full", on);
+    document.body.classList.toggle("map-open", on);
+    fsBtn.innerHTML = on ? ICON_CLOSE : ICON_EXPAND;
+    fsBtn.title = fsBtn.ariaLabel = on ? "Exit full screen" : "Full screen map";
+    if (on || !L.Browser.mobile) map.dragging.enable(); else map.dragging.disable();
+    if (on) map.scrollWheelZoom.enable(); else map.scrollWheelZoom.disable();
+    setTimeout(() => {
+      map.invalidateSize();
+      if (routeLayer) map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
+    }, 50);
+  }
+
+  function addFullscreenControl() {
+    const Ctl = L.Control.extend({
+      options: { position: "bottomleft" },
+      onAdd() {
+        const wrap = L.DomUtil.create("div", "leaflet-bar fs-ctl");
+        fsBtn = L.DomUtil.create("a", "", wrap);
+        fsBtn.href = "#";
+        fsBtn.setAttribute("role", "button");
+        fsBtn.innerHTML = ICON_EXPAND;
+        fsBtn.title = "Full screen map";
+        L.DomEvent.disableClickPropagation(wrap);
+        L.DomEvent.on(fsBtn, "click", (e) => { L.DomEvent.preventDefault(e); setFull(!isFull); });
+        return wrap;
+      },
+    });
+    map.addControl(new Ctl());
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isFull) setFull(false); });
   }
 
   function showRun(run, isLatest) {

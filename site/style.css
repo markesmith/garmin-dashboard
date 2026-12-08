@@ -145,3 +145,13 @@ footer a { color: inherit; }
 @media (prefers-color-scheme: dark) {
   .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(0.85) contrast(0.9); }
 }
+
+/* full-screen map */
+.fs-ctl a { display: flex !important; align-items: center; justify-content: center; width: 34px !important; height: 34px !important; color: #333 !important; }
+.map.full {
+  position: fixed !important; inset: 0; z-index: 2000;
+  height: 100vh !important; height: 100dvh !important; min-height: 0;
+}
+.map.full .leaflet-bottom { bottom: env(safe-area-inset-bottom); }
+.map.full .leaflet-top { top: env(safe-area-inset-top); }
+body.map-open { overflow: hidden; }
