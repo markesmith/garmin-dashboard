@@ -353,14 +353,14 @@
     const mon = mondayOf(today);
     const sun = addDays(mon, 6);
     const week = inRange(RUNS, mon, addDays(mon, 7));
-    const last = summarise(inRange(RUNS, addDays(mon, -7), addDays(today, -6)));  // last week to the same weekday
+    const last = summarise(inRange(RUNS, addDays(mon, -7), addDays(today, -7)));  // last week, up to this exact time 7 days ago
     const s = summarise(week);
 
     $("week-range").textContent = `${dm(mon)} – ${dm(sun)}`;
     $("week-km").textContent = fmtKm(s.km);
     let sub = `${s.n} run${s.n === 1 ? "" : "s"} · ${fmtDur(s.secs) === "—" ? "0:00" : fmtDur(s.secs)}`;
     const diff = s.km - last.km;
-    if (last.km > 0 || s.km > 0) sub += ` · ${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} km vs last week`;
+    if (last.km > 0 || s.km > 0) sub += ` · ${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} km vs this time last week`;
     $("week-sub").textContent = sub;
 
     const perDay = DAYS.map((_, i) => {
