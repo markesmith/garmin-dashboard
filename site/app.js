@@ -57,7 +57,6 @@
   let selectedId = null;
 
   // ---------- latest run / map ----------
-  const isDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 
   function initMap() {
     map = L.map("map", {
@@ -67,9 +66,9 @@
       dragging: !L.Browser.mobile,
       tap: false,
     });
-    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${isDark() ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png`, {
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     map.attributionControl.setPrefix(false);
   }

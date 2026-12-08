@@ -140,3 +140,8 @@ footer { text-align: center; padding-top: 6px; }
 footer a { color: inherit; }
 .leaflet-control-attribution { background: color-mix(in srgb, var(--card) 80%, transparent) !important; color: var(--ink-2); font-size: 10px; }
 .leaflet-control-attribution a { color: var(--ink-2) !important; }
+/* OpenStreetMap tiles, muted to match the dashboard */
+.leaflet-tile-pane { filter: grayscale(1) contrast(0.9) brightness(1.04); }
+@media (prefers-color-scheme: dark) {
+  .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(0.85) contrast(0.9); }
+}
