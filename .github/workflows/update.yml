@@ -1,0 +1,63 @@
+name: Sync Garmin & deploy
+
+on:
+  schedule:
+    # every 30 min, 05:00–22:30 UTC (GitHub may delay scheduled runs by a few minutes)
+    - cron: "*/30 5-22 * * *"
+  workflow_dispatch:      # "Run workflow" button = refresh now
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/**", ".github/workflows/**"]
+
+permissions:
+  contents: write         # to save refreshed (encrypted) tokens
+  pages: write
+  id-token: write
+
+concurrency:
+  group: garmin-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install --upgrade garminconnect curl_cffi cryptography
+
+      - name: Fetch runs from Garmin
+        env:
+          GARMIN_TOKENS: ${{ secrets.GARMIN_TOKENS }}
+          TOKEN_KEY: ${{ secrets.TOKEN_KEY }}
+          GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+          HISTORY_YEARS: ${{ vars.HISTORY_YEARS || '3' }}
+          PRIVACY_TRIM_M: ${{ vars.PRIVACY_TRIM_M || '200' }}
+        run: python scripts/fetch_garmin.py
+
+      - name: Save refreshed tokens
+        run: |
+          if [ -n "$(git status --porcelain state/)" ]; then
+            git config user.name "garmin-sync"
+            git config user.email "actions@users.noreply.github.com"
+            git add state/tokens.enc
+            git commit -m "Refresh Garmin tokens [skip ci]"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

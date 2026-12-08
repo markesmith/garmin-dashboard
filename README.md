@@ -1,0 +1,90 @@
+# Running dashboard
+
+A clean, phone-friendly page that shows only the running numbers that matter, pulled from Garmin Connect.
+
+- **Latest run**: distance, average pace, average HR and a route map
+- **This week** (Mon–Sun): total km, with a day-by-day strip
+- **Averages**: distance per run, pace and HR for this week or this month
+- **Volume**: bar chart with km above each bar, by week, month or year
+- **Recent runs**: the last 10 days. Tap one to see it on the map.
+
+## How it works
+
+A GitHub Action runs every 30 minutes (05:00–22:30 UTC). It logs in to Garmin with a saved token, downloads your runs and publishes the page to GitHub Pages. Your Garmin password is never stored on GitHub.
+
+```
+Garmin Connect ──(every 30 min)──▶ GitHub Action ──▶ GitHub Pages ──▶ your phone / desktop
+```
+
+To update straight after a run, open the repo's **Actions › Sync Garmin & deploy › Run workflow** (works in the GitHub mobile app too). The **Refresh now** link at the bottom of the dashboard opens that page.
+
+---
+
+## One-time setup (about 10 minutes)
+
+### 1. Create the repo
+1. On GitHub, create a new **empty** repository, e.g. `garmin-dashboard`.
+2. Upload the contents of this folder to it (keep the folder structure, including `.github/`).
+
+### 2. Get your Garmin token (on your computer)
+You need Python 3.12 or newer.
+
+```bash
+pip install --upgrade garminconnect curl_cffi
+python scripts/get_tokens.py
+```
+
+Enter your Garmin email, password and MFA code if asked. The script prints two values.
+
+### 3. Add them as repo secrets
+Go to **Settings › Secrets and variables › Actions › New repository secret** and add:
+
+| Name | Value |
+|---|---|
+| `GARMIN_TOKENS` | the first long value from the script |
+| `TOKEN_KEY` | the second value from the script |
+
+### 4. Turn on Pages
+Go to **Settings › Pages › Build and deployment › Source** and choose **GitHub Actions**.
+
+### 5. Run it
+Go to **Actions › Sync Garmin & deploy › Run workflow**. When it finishes (about 1 minute), your dashboard is at:
+
+```
+https://<your-username>.github.io/garmin-dashboard/
+```
+
+On your phone, use **Share › Add to Home Screen** and it opens like an app.
+
+---
+
+## Privacy: please read
+
+- On a free GitHub account, **Pages sites are public**. Anyone who has the URL can see the page. It isn't linked anywhere and search engines are asked not to index it, but it isn't password-protected.
+- Route maps hide the **first and last 200 m** of every run so your start point (often home) isn't shown. To change that, add a repository *variable* (Settings › Secrets and variables › Actions › **Variables**) called `PRIVACY_TRIM_M`. Use `400` for more hiding or `0` to switch it off.
+- Your run data is **not committed** to the repo. It only exists in the published page.
+- The Garmin token is stored encrypted (`state/tokens.enc`) and can only be decrypted with your `TOKEN_KEY` secret. That's how the token keeps refreshing itself between runs.
+
+## Settings (optional repository variables)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `HISTORY_YEARS` | `3` | How many calendar years the Yearly chart covers |
+| `PRIVACY_TRIM_M` | `200` | Metres hidden at the start and end of each route |
+
+## If it stops updating
+
+Garmin occasionally changes its login. If the Action turns red:
+
+1. Re-run `pip install --upgrade garminconnect curl_cffi` then `python scripts/get_tokens.py` on your computer.
+2. Paste the new `GARMIN_TOKENS` value into the secret. You can keep the same `TOKEN_KEY`.
+3. Run the workflow again.
+
+If the library itself is broken, check [python-garminconnect issues](https://github.com/cyberjunky/python-garminconnect/issues). These problems are usually fixed within a few days.
+
+## Notes
+
+- Pace is total time ÷ total distance. HR is time-weighted, the same way Garmin does it.
+- "This week" runs Monday to Sunday, in the time zone the runs were recorded in.
+- Treadmill runs are counted but have no map.
+- The data comes from an unofficial Garmin library, so it's for personal use only.

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Running</title>
+  <meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23fc4c02'/><path d='M9 22l5-12 4 8 2-4 3 8' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <h1>Running</h1>
+      <span id="updated" class="muted"></span>
+    </header>
+
+    <!-- Latest run -->
+    <section class="card latest">
+      <div id="map" class="map" aria-label="Route map"></div>
+      <div class="latest-body">
+        <div class="eyebrow" id="latest-label">Latest run</div>
+        <h2 id="latest-name">—</h2>
+        <div class="muted" id="latest-date"></div>
+        <div class="stats4">
+          <div><span class="big" id="latest-km">—</span><span class="unit">km</span><label>Distance</label></div>
+          <div><span class="big" id="latest-pace">—</span><span class="unit">/km</span><label>Avg pace</label></div>
+          <div><span class="big" id="latest-hr">—</span><span class="unit">bpm</span><label>Avg HR</label></div>
+          <div><span class="big" id="latest-time">—</span><label>Time</label></div>
+        </div>
+        <button id="back-latest" class="link" hidden>← Back to latest run</button>
+      </div>
+    </section>
+
+    <div class="grid2">
+      <!-- This week -->
+      <section class="card">
+        <div class="card-head">
+          <h3>This week</h3>
+          <span class="muted" id="week-range"></span>
+        </div>
+        <div class="hero"><span id="week-km">0</span><span class="unit">km</span></div>
+        <div class="muted" id="week-sub"></div>
+        <div class="days" id="week-days"></div>
+      </section>
+
+      <!-- Averages -->
+      <section class="card">
+        <div class="card-head">
+          <h3>Averages</h3>
+          <div class="seg" role="tablist" data-target="avg">
+            <button data-v="week" class="on">Week</button>
+            <button data-v="month">Month</button>
+          </div>
+        </div>
+        <div class="muted" id="avg-range"></div>
+        <div class="stats3">
+          <div><span class="big" id="avg-km">—</span><span class="unit">km</span><label>Avg distance / run</label></div>
+          <div><span class="big" id="avg-pace">—</span><span class="unit">/km</span><label>Avg pace</label></div>
+          <div><span class="big" id="avg-hr">—</span><span class="unit">bpm</span><label>Avg HR</label></div>
+        </div>
+        <div class="muted small" id="avg-total"></div>
+      </section>
+    </div>
+
+    <!-- Volume chart -->
+    <section class="card">
+      <div class="card-head">
+        <h3>Volume</h3>
+        <div class="seg" role="tablist" data-target="vol">
+          <button data-v="week" class="on">Weekly</button>
+          <button data-v="month">Monthly</button>
+          <button data-v="year">Yearly</button>
+        </div>
+      </div>
+      <div class="vol-detail" id="vol-detail">&nbsp;</div>
+      <div class="bars" id="bars" role="img" aria-label="Running volume chart"></div>
+    </section>
+
+    <!-- Recent -->
+    <section class="card">
+      <div class="card-head">
+        <h3>Recent runs</h3>
+        <span class="muted">Last 10 days</span>
+      </div>
+      <ul class="recent" id="recent"></ul>
+    </section>
+
+    <footer class="muted small" id="foot"></footer>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
