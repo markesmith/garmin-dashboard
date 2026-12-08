@@ -248,11 +248,11 @@
     return laps;
   }
 
-  function lapsTable(laps) {
-    const paces = laps.map((l) => (l.km > 0.05 && l.secs > 0 ? l.secs / l.km : null));
-    // fastest/slowest among proper laps (a short final lap shouldn't steal the highlight)
-    const maxKm = Math.max(...laps.map((l) => l.km));
-    const proper = (i) => laps[i].km >= Math.min(0.5, maxKm * 0.5);
+  // partialLast: Auto Laps' leftover final split, which is too short to compare fairly.
+  // Every watch lap counts, however short — interval reps are often the fastest laps.
+  function lapsTable(laps, partialLast = false) {
+    const paces = laps.map((l) => (l.km > 0.02 && l.secs > 0 ? l.secs / l.km : null));
+    const proper = (i) => !(partialLast && i === laps.length - 1);
     const full = paces.filter((p, i) => p && proper(i));
     const valid = full.length ? full : paces.filter((p) => p);
     const fastest = Math.min(...valid), slowest = Math.max(...valid);
@@ -328,13 +328,14 @@
     }
 
     const laps = autoLaps(series, autoSplit);
+    const partialLast = laps.length > 1 && laps[laps.length - 1].km * 1000 < autoSplit * 0.5;
     const label = (SPLITS.find(([v]) => Math.abs(v - autoSplit) < 1) || [0, `${autoSplit / 1000} km`])[1];
     $("laps-title").textContent = `Auto laps · ${label} · ${run.name}`;
     body.innerHTML = `
       <div class="seg split-seg" role="tablist" aria-label="Split distance">
         ${SPLITS.map(([v, l]) => `<button data-v="${v}" class="${Math.abs(v - autoSplit) < 1 ? "on" : ""}">${l}</button>`).join("")}
       </div>
-      ${lapsTable(laps)}
+      ${lapsTable(laps, partialLast)}
       <div class="laps-foot">
         ${watch.length ? `<button class="link" id="watch-laps-btn">← Watch laps (${watch.length})</button>` : ""}
         <span class="laps-note">Split every ${label} from the run's recorded data · fastest highlighted</span>
