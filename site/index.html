@@ -34,9 +34,21 @@
           <div><span class="big" id="latest-hr">—</span><span class="unit">bpm</span><label>Avg HR</label></div>
           <div><span class="big" id="latest-time">—</span><label>Time</label></div>
         </div>
-        <button id="back-latest" class="link" hidden>← Back to latest run</button>
+        <div class="run-actions">
+          <button id="laps-btn" class="pill" aria-expanded="false" aria-controls="laps-card">Laps</button>
+          <button id="back-latest" class="link" hidden>← Back to latest run</button>
+        </div>
       </section>
     </div>
+
+    <!-- Laps for the run shown above (opened with the Laps button) -->
+    <section class="card laps-card" id="laps-card" hidden>
+      <div class="card-head">
+        <h3 id="laps-title">Laps</h3>
+        <button class="icon-btn" id="laps-close" aria-label="Close laps">✕</button>
+      </div>
+      <div id="laps-body"></div>
+    </section>
 
     <div class="grid2">
       <!-- This week -->

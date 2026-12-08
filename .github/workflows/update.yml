@@ -51,16 +51,17 @@ jobs:
           FULL_REFRESH: ${{ inputs.full_refresh }}
           PREVIOUS_DATA_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data.json
           PRIVACY_TRIM_M: ${{ vars.PRIVACY_TRIM_M || '200' }}
+          BACKFILL_PER_SYNC: ${{ vars.BACKFILL_PER_SYNC || '15' }}
         run: python scripts/fetch_garmin.py
 
-      - name: Save refreshed tokens
+      - name: Save refreshed tokens and new run details
         run: |
-          if [ -n "$(git status --porcelain state/)" ]; then
+          if [ -n "$(git status --porcelain state/ site/runs/)" ]; then
             git config user.name "garmin-sync"
             git config user.email "actions@users.noreply.github.com"
-            git add state/tokens.enc
-            git commit -m "Refresh Garmin tokens [skip ci]"
-            git push
+            git add state/ site/runs/
+            git commit -q -m "Sync: tokens / run details [skip ci]"
+            git pull -q --rebase && git push -q
           fi
 
       - name: Stamp file versions (so browsers load the newest code)

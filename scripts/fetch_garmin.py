@@ -26,12 +26,13 @@ from garminconnect import Garmin
 ROOT = Path(__file__).resolve().parent.parent
 STATE_FILE = ROOT / "state" / "tokens.enc"
 OUT_FILE = ROOT / "site" / "data.json"
+RUNS_DIR = ROOT / "site" / "runs"          # one small file per run: route + laps (committed, so it's only fetched once)
 
 HISTORY_START = os.getenv("HISTORY_START") or "2000-01-01"  # fetch everything from this date
 PREVIOUS_DATA_URL = os.getenv("PREVIOUS_DATA_URL", "")     # the live data.json, reused so each sync is quick
 RECENT_DAYS = 42                                          # each sync re-checks this many days (catches edits/deletes)
 FULL_REFRESH_DAYS = 7                                     # ...and re-downloads the whole history this often
-MAP_DAYS = int(os.getenv("MAP_DAYS", "10"))               # runs in this window get a route map
+BACKFILL_PER_SYNC = int(os.getenv("BACKFILL_PER_SYNC", "15"))  # older runs given route + laps per sync (2 requests each)
 PRIVACY_TRIM_M = float(os.getenv("PRIVACY_TRIM_M", "200"))  # hide this many metres at start/end of each route (0 = off)
 MAX_MAP_POINTS = 500
 
@@ -144,12 +145,23 @@ def downsample(points: list, n: int) -> list:
     return out
 
 
-def route_for(g: Garmin, activity_id: int) -> list | None:
-    try:
-        details = g.get_activity_details(activity_id, maxchart=10, maxpoly=4000)
-    except Exception as e:  # noqa: BLE001
-        log(f"  no route for {activity_id}: {type(e).__name__}")
-        return None
+def encode_polyline(points: list) -> str:
+    """Google encoded-polyline format: ~4x smaller than a JSON list of coordinates."""
+    out, plat, plon = [], 0, 0
+    for lat, lon in points:
+        ilat, ilon = round(lat * 1e5), round(lon * 1e5)
+        for v in (ilat - plat, ilon - plon):
+            v = ~(v << 1) if v < 0 else v << 1
+            while v >= 0x20:
+                out.append(chr((0x20 | (v & 0x1F)) + 63))
+                v >>= 5
+            out.append(chr(v + 63))
+        plat, plon = ilat, ilon
+    return "".join(out)
+
+
+def route_for(g: Garmin, activity_id: int) -> str | None:
+    details = g.get_activity_details(activity_id, maxchart=10, maxpoly=4000)
     poly = ((details or {}).get("geoPolylineDTO") or {}).get("polyline") or []
     pts = [(p["lat"], p["lon"]) for p in poly if p.get("lat") is not None and p.get("lon") is not None]
     if len(pts) < 2:
@@ -163,7 +175,44 @@ def route_for(g: Garmin, activity_id: int) -> list | None:
         return None
     pts = trim_ends(pts, PRIVACY_TRIM_M)
     pts = downsample(pts, MAX_MAP_POINTS)
-    return [[round(lat, 5), round(lon, 5)] for lat, lon in pts]
+    return encode_polyline(pts)
+
+
+def _num(v, nd=0):
+    return None if v is None else round(float(v), nd) if nd else round(float(v))
+
+
+def _elev(v):
+    if v is None:
+        return None
+    v = float(v)
+    return round(v / 100 if abs(v) > 9000 else v)   # guard against centimetre values
+
+
+def laps_for(g: Garmin, activity_id: int) -> list | None:
+    data = g.get_activity_splits(activity_id) or {}
+    laps = data.get("lapDTOs") or []
+    out = []
+    for i, l in enumerate(laps, 1):
+        out.append({
+            "n": l.get("lapIndex") or i,
+            "km": _num((l.get("distance") or 0) / 1000, 3),
+            "secs": _num(l.get("duration") or l.get("elapsedDuration") or 0, 1),
+            "hr": _num(l.get("averageHR")),
+            "maxHr": _num(l.get("maxHR")),
+            "minEle": _elev(l.get("minElevation")),
+            "maxEle": _elev(l.get("maxElevation")),
+            "gain": _elev(l.get("elevationGain")),
+            "loss": _elev(l.get("elevationLoss")),
+        })
+    return out or None
+
+
+def write_details(g: Garmin, run_id: int) -> None:
+    """Fetch route + laps for one run and save site/runs/<id>.json. Raises if Garmin errors, so it's retried later."""
+    RUNS_DIR.mkdir(exist_ok=True)
+    detail = {"route": route_for(g, run_id), "laps": laps_for(g, run_id)}
+    (RUNS_DIR / f"{run_id}.json").write_text(json.dumps(detail, separators=(",", ":")))
 
 
 def slim(a: dict) -> dict:
@@ -217,26 +266,57 @@ def main() -> None:
         since = (date.today() - timedelta(days=RECENT_DAYS)).isoformat()
         log(f"Incremental sync: fetching activities since {since} ...")
         fresh = fetch_runs(g, since)
-        old = {r["id"]: r for r in prev.get("runs", [])}
         kept = [r for r in prev["runs"] if (r.get("start") or "") < since]
         runs = kept + fresh
         full_at = prev["fullAt"]
     else:
         log(f"Full sync: fetching all activities since {HISTORY_START} (can take a couple of minutes) ...")
         runs = fetch_runs(g, HISTORY_START)
-        old = {r["id"]: r for r in (prev or {}).get("runs", [])}
         full_at = now
     runs.sort(key=lambda r: r["start"] or "", reverse=True)
     log(f"{len(runs)} runs in total.")
 
-    # Route maps for the latest run and anything in the last MAP_DAYS; reuse ones we already have.
-    cutoff = (datetime.now() - timedelta(days=MAP_DAYS)).strftime("%Y-%m-%d")
-    for i, r in enumerate(runs):
-        if i == 0 or (r["start"] or "") >= cutoff:
-            had = old.get(r["id"], {})
-            r["route"] = had["route"] if "route" in had and had["route"] is not None else route_for(g, r["id"])
+    # Route + laps: every run from the recent window straight away, plus a few older ones per sync
+    # (newest first) so the back catalogue fills in slowly without hammering Garmin.
+    have = {int(f.stem) for f in RUNS_DIR.glob("*.json")} if RUNS_DIR.exists() else set()
+    recent_cut = (date.today() - timedelta(days=RECENT_DAYS)).isoformat()
+    missing = [r for r in runs if r["id"] not in have]
+    todo = [r for r in missing if (r["start"] or "") >= recent_cut]
+    todo += [r for r in missing if (r["start"] or "") < recent_cut][:BACKFILL_PER_SYNC]
+    done = fails = 0
+    for r in todo:
+        try:
+            write_details(g, r["id"])
+            have.add(r["id"])
+            done += 1
+            fails = 0
+        except Exception as e:  # noqa: BLE001
+            if "404" in str(e) or "NotFound" in type(e).__name__:
+                # Garmin has nothing for this one - record that so it isn't retried forever.
+                RUNS_DIR.mkdir(exist_ok=True)
+                (RUNS_DIR / f"{r['id']}.json").write_text('{"route":null,"laps":null}')
+                have.add(r["id"])
+                continue
+            fails += 1
+            log(f"  details for {r['id']} failed ({type(e).__name__}).")
+            if fails >= 3:
+                log("  Several failures in a row - stopping for this sync, will retry next time.")
+                break
+    log(f"Route/laps: fetched {done}; {len(runs) - len([r for r in runs if r['id'] in have])} runs still to backfill.")
+
+    # Tidy up files for runs that no longer exist (only after a full download, when we know the full list).
+    if not prev and RUNS_DIR.exists():
+        ids = {r["id"] for r in runs}
+        for f in RUNS_DIR.glob("*.json"):
+            if int(f.stem) not in ids:
+                f.unlink()
+
+    for r in runs:
+        r.pop("route", None)
+        if r["id"] in have:
+            r["d"] = 1
         else:
-            r.pop("route", None)
+            r.pop("d", None)
 
     OUT_FILE.parent.mkdir(exist_ok=True)
     OUT_FILE.write_text(json.dumps({

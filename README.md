@@ -7,6 +7,7 @@ A clean, phone-friendly page that shows only the running numbers that matter, pu
 - **Averages**: distance per run, pace and HR for this week or this month
 - **Volume**: bar chart with km above each bar and week numbers, by week, month or year. Tap a bar to list that period's runs.
 - **Recent runs**: the last 10 days, or the runs from the bar you tapped. Tap a run to show it at the top.
+- **Laps**: split time, pace, average and max HR, and min and max elevation for each lap of the selected run.
 
 ## How it works
 
@@ -69,7 +70,7 @@ On your phone, use **Share › Add to Home Screen** and it opens like an app.
 
 Your whole history is downloaded once. After that, each sync re-checks only the last 6 weeks and reuses the rest, so it takes seconds. Once a week it re-downloads everything to pick up older edits or deletions. To force that now, use **Run workflow** and tick **Re-download the whole history**.
 
-Route maps are kept for the latest run and the last 10 days.
+Each run's route map and laps are saved once, as a small file in `site/runs/`, and only loaded when you open that run. New runs get theirs straight away. Older runs are backfilled 15 per sync, newest first, so the whole history fills in over a week or so without sending Garmin lots of requests at once. To change the pace, set a repository variable called `BACKFILL_PER_SYNC`.
 
 ## Settings (optional repository variables)
 
@@ -77,6 +78,7 @@ Route maps are kept for the latest run and the last 10 days.
 |---|---|---|
 | `HISTORY_START` | `2000-01-01` | Ignore activities before this date |
 | `PRIVACY_TRIM_M` | `200` | Metres hidden at the start and end of each route |
+| `BACKFILL_PER_SYNC` | `15` | How many older runs get their map and laps per sync |
 
 ## If it stops updating
 

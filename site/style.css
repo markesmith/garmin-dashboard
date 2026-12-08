@@ -168,3 +168,35 @@ body.map-open { overflow: hidden; }
 /* run list header: let the summary drop under the title on narrow screens */
 #list-title + #list-sub { white-space: nowrap; }
 .card-head:has(#list-title) { flex-wrap: wrap; row-gap: 2px; }
+
+/* run actions + laps */
+.run-actions { display: flex; align-items: center; gap: 16px; margin-top: 16px; flex-wrap: wrap; }
+.run-actions .link { padding: 0; }
+.pill {
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--line); background: var(--track); color: var(--ink);
+  border-radius: 999px; padding: 7px 16px; min-height: 36px;
+}
+.pill[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pill:disabled { opacity: .45; cursor: default; }
+.icon-btn { border: 0; background: var(--track); color: var(--ink-2); width: 32px; height: 32px; border-radius: 999px; cursor: pointer; font-size: 14px; }
+.laps-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
+.laps { width: 100%; border-collapse: collapse; font-size: 14px; white-space: nowrap; }
+.laps th { font-size: 12px; font-weight: 500; color: var(--ink-2); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.laps td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+.laps th:first-child, .laps td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
+.laps tr:last-child td { border-bottom: 0; }
+.laps td.pace { font-weight: 650; }
+.laps td.pace .pbar { display: inline-block; height: 4px; border-radius: 2px; background: var(--accent); opacity: .35; margin-right: 8px; vertical-align: middle; }
+.laps tr.fast td.pace { color: var(--accent); }
+.laps tr.fast td.pace .pbar { opacity: 1; }
+.laps .u { color: var(--ink-2); font-size: 12px; margin-left: 2px; }
+.laps-note { color: var(--ink-2); font-size: 13px; margin-top: 10px; }
+.laps .hs { display: none; }
+@media (max-width: 480px) { .laps-note .hl { display: none; } }
+@media (max-width: 480px) {
+  .laps { font-size: 13px; }
+  .laps th, .laps td { padding: 8px 5px; }
+  .laps .hl, .laps .u, .laps .pbar { display: none !important; }
+  .laps .hs { display: inline; }
+}

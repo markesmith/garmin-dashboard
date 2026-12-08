@@ -28,7 +28,8 @@
   };
   const fmtDur = (s) => {
     if (!s) return "—";
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
+    s = Math.round(s);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
   };
   const fmtDate = (d, withYear) => `${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} ${MONTHS[d.getMonth()]}${withYear ? " " + d.getFullYear() : ""} · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -51,6 +52,30 @@
     return { n: runs.length, km, secs, hr };
   };
   const inRange = (runs, from, to) => runs.filter((r) => r.date >= from && r.date < to);
+
+  const decodePolyline = (str) => {
+    const pts = []; let i = 0, lat = 0, lon = 0;
+    while (i < str.length) {
+      for (const k of [0, 1]) {
+        let shift = 0, result = 0, b;
+        do { b = str.charCodeAt(i++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        const d = result & 1 ? ~(result >> 1) : result >> 1;
+        if (k === 0) lat += d; else lon += d;
+      }
+      pts.push([lat / 1e5, lon / 1e5]);
+    }
+    return pts;
+  };
+
+  // Route + laps live in runs/<id>.json, loaded only when a run is shown.
+  const detailCache = new Map();
+  const loadDetail = (run) => {
+    if (!run.d) return Promise.resolve(null);
+    if (!detailCache.has(run.id)) {
+      detailCache.set(run.id, fetch(`runs/${run.id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    }
+    return detailCache.get(run.id);
+  };
 
   // ---------- state ----------
   let RUNS = [];
@@ -114,7 +139,23 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isFull) setFull(false); });
   }
 
-  function showRun(run, isLatest) {
+  function mapMessage(text) {
+    const mapEl = $("map");
+    let msg = mapEl.querySelector(".map-msg");
+    if (!text) { if (msg) msg.remove(); return; }
+    if (!msg) {
+      msg = document.createElement("div");
+      msg.className = "map-msg map-empty";
+      msg.style.cssText = "position:absolute;inset:0;z-index:500;background:var(--track);padding:20px;text-align:center";
+      mapEl.appendChild(msg);
+    }
+    msg.textContent = text;
+  }
+
+  let currentRun = null;
+
+  async function showRun(run, isLatest) {
+    currentRun = run;
     selectedId = run.id;
     $("latest-label").textContent = isLatest ? "Latest run" : "Selected run";
     $("latest-name").textContent = run.name;
@@ -124,27 +165,78 @@
     $("latest-hr").textContent = run.hr ?? "—";
     $("latest-time").textContent = fmtDur(run.secs);
     $("back-latest").hidden = isLatest;
-
-    const mapEl = $("map");
-    if (routeLayer) { routeLayer.remove(); routeLayer = null; }
-    const old = mapEl.querySelector(".map-msg");
-    if (old) old.remove();
-
-    if (run.route && run.route.length > 1 && window.L) {
-      routeLayer = L.polyline(run.route, {
-        color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#fc4c02",
-        weight: 4, opacity: 0.95, lineJoin: "round",
-      }).addTo(map);
-      map.invalidateSize();
-      map.fitBounds(routeLayer.getBounds(), { padding: [22, 22] });
-    } else {
-      const msg = document.createElement("div");
-      msg.className = "map-msg map-empty";
-      msg.style.cssText = "position:absolute;inset:0;z-index:500;background:var(--track)";
-      msg.textContent = run.route === undefined ? "No map for older runs" : "No GPS route (treadmill / indoor)";
-      mapEl.appendChild(msg);
-    }
     document.querySelectorAll(".recent li").forEach((li) => li.classList.toggle("sel", +li.dataset.id === run.id && !isLatest));
+
+    if (routeLayer) { routeLayer.remove(); routeLayer = null; }
+    mapMessage(run.d ? "Loading…" : "");
+    if (!lapsOpen()) $("laps-btn").disabled = !run.d;
+    if (lapsOpen()) renderLaps(null, run);
+
+    const detail = await loadDetail(run);
+    if (currentRun !== run) return;            // another run was picked meanwhile
+    $("laps-btn").disabled = !detail || !detail.laps;
+    if (lapsOpen()) renderLaps(detail, run);
+
+    if (!run.d) { mapMessage("This run's map and laps haven't synced yet — older runs are added a few at a time."); return; }
+    if (!detail || !detail.route || !window.L) { mapMessage("No GPS route (treadmill / indoor)"); return; }
+    mapMessage("");
+    routeLayer = L.polyline(decodePolyline(detail.route), {
+      color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#fc4c02",
+      weight: 4, opacity: 0.95, lineJoin: "round",
+    }).addTo(map);
+    map.invalidateSize();
+    map.fitBounds(routeLayer.getBounds(), { padding: [22, 22] });
+  }
+
+  // ---------- laps ----------
+  const lapsOpen = () => !$("laps-card").hidden;
+
+  function setLaps(open) {
+    $("laps-card").hidden = !open;
+    $("laps-btn").setAttribute("aria-expanded", open);
+    if (open && currentRun) {
+      renderLaps(null, currentRun);
+      loadDetail(currentRun).then((d) => { if (lapsOpen()) renderLaps(d, currentRun); });
+      $("laps-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function renderLaps(detail, run) {
+    $("laps-title").textContent = `Laps · ${run.name}`;
+    const body = $("laps-body");
+    if (!detail) { body.innerHTML = `<div class="laps-note">${run.d ? "Loading…" : "Laps for this run haven't synced yet."}</div>`; return; }
+    const laps = detail.laps || [];
+    if (!laps.length) { body.innerHTML = `<div class="laps-note">No lap data for this run.</div>`; return; }
+
+    const paces = laps.map((l) => (l.km > 0.05 ? l.secs / l.km : null));
+    // fastest/slowest among proper laps (a short final lap shouldn't steal the highlight)
+    const full = paces.filter((p, i) => p && laps[i].km >= 0.5);
+    const valid = full.length ? full : paces.filter((p) => p);
+    const fastest = Math.min(...valid), slowest = Math.max(...valid);
+    const anyEle = laps.some((l) => l.minEle != null || l.maxEle != null);
+    const dash = "—";
+    const hd = (long, short) => `<span class="hl">${long}</span><span class="hs">${short}</span>`;
+    body.innerHTML = `
+      <div class="laps-wrap"><table class="laps">
+        <thead><tr>
+          <th>Lap</th><th>${hd("Distance", "Km")}</th><th>Time</th><th>Pace</th><th>${hd("Avg HR", "HR")}</th><th>${hd("Max HR", "Max")}</th>
+          ${anyEle ? `<th>${hd("Min elev", "Min m")}</th><th>${hd("Max elev", "Max m")}</th>` : ""}
+        </tr></thead>
+        <tbody>${laps.map((l, i) => {
+          const p = paces[i];
+          const w = p && slowest > fastest ? 8 + 30 * (1 - (p - fastest) / (slowest - fastest)) : 24;
+          return `<tr class="${p === fastest && laps.length > 1 && (laps[i].km >= 0.5 || !full.length) ? "fast" : ""}">
+            <td>${l.n}</td>
+            <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
+            <td>${fmtDur(l.secs)}</td>
+            <td class="pace">${p ? `<span class="pbar" style="width:${w.toFixed(0)}px"></span>` : ""}${fmtPace(l.secs, l.km)}<span class="u">/km</span></td>
+            <td>${l.hr ?? dash}</td>
+            <td>${l.maxHr ?? dash}</td>
+            ${anyEle ? `<td>${l.minEle ?? dash}${l.minEle != null ? '<span class="u">m</span>' : ""}</td><td>${l.maxEle ?? dash}${l.maxEle != null ? '<span class="u">m</span>' : ""}</td>` : ""}
+          </tr>`;
+        }).join("")}</tbody>
+      </table></div>
+      <div class="laps-note">${laps.length} laps · fastest lap highlighted<span class="hl"> · bar length shows relative pace</span></div>`;
   }
 
   // ---------- this week ----------
@@ -380,6 +472,8 @@
 
     if (RUNS.length) showRun(RUNS[0], true);
     $("back-latest").addEventListener("click", () => showRun(RUNS[0], true));
+    $("laps-btn").addEventListener("click", () => setLaps(!lapsOpen()));
+    $("laps-close").addEventListener("click", () => setLaps(false));
 
     renderWeek(today);
     const avgMode = wireSeg("avg", (v) => renderAverages(v, today));
