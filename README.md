@@ -84,6 +84,12 @@ The first time on each phone or computer, kilom asks for a GitHub access token. 
 
 The token is stored only in that browser on that device. It can start this repo's jobs, and that's all it can do. Use **Forget token** in the rename box to remove it from a device.
 
+## The 30-minute timer
+
+GitHub's own schedule is unreliable for new accounts and repos, so kilom keeps its own timer inside GitHub. The **Heartbeat** workflow waits 30 minutes in an environment called `heartbeat`, starts a sync (05:00–22:59 UTC), then queues the next heartbeat. No machine runs while it waits. Each sync also restarts the heartbeat if it has stopped.
+
+One-time setup: **Settings › Environments › heartbeat › Wait timer › 30 minutes › Save**. Without the timer, the heartbeat stops itself straight away instead of looping.
+
 ## How syncing works
 
 Your whole history is downloaded once. After that, each sync re-checks only the last 6 weeks and reuses the rest, so it takes seconds. Once a week it re-downloads everything to pick up older edits or deletions. To force that now, use **Run workflow** and tick **Re-download the whole history**.

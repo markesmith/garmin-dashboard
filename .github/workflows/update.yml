@@ -24,6 +24,7 @@ on:
     paths: ["site/**", "scripts/**", ".github/workflows/**"]
 
 permissions:
+  actions: write          # to restart the heartbeat timer if it has stopped
   contents: write         # to save refreshed (encrypted) tokens
   pages: write
   id-token: write
@@ -73,6 +74,24 @@ jobs:
             git add state/ site/runs/
             git commit -q -m "Sync: tokens / run details [skip ci]"
             git pull -q --rebase && git push -q
+          fi
+
+      - name: Make sure the heartbeat timer is running
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          n=0
+          for s in waiting queued in_progress requested pending; do
+            c=$(gh api "repos/$R/actions/workflows/heartbeat.yml/runs?status=$s&per_page=1" -q .total_count)
+            n=$((n + c))
+          done
+          if [ "$n" -eq 0 ]; then
+            gh api -X POST "repos/$R/actions/workflows/heartbeat.yml/dispatches" -f ref=main
+            echo "Heartbeat was not running - started it."
+          else
+            echo "Heartbeat is running."
           fi
 
       - name: Stamp file versions (so browsers load the newest code)

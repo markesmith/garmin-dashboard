@@ -1,0 +1,44 @@
+name: Heartbeat (every 30 min)
+
+# GitHub's cron schedule is unreliable for new repos, so kilom keeps its own timer:
+# each heartbeat waits 30 minutes in the "heartbeat" environment (a wait timer, so no
+# runner is used while waiting), starts a sync, then starts the next heartbeat.
+# Every sync also restarts the heartbeat if the chain has stopped for any reason.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: heartbeat
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: heartbeat          # Settings › Environments › heartbeat › Wait timer: 30 minutes
+    steps:
+      - name: Start a sync, then the next heartbeat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          created=$(gh api "repos/$R/actions/runs/$GITHUB_RUN_ID" -q .created_at)
+          waited=$(( $(date -u +%s) - $(date -u -d "$created" +%s) ))
+          echo "Waited ${waited}s since this heartbeat was queued."
+          if [ "$waited" -lt 1500 ]; then
+            echo "::warning::The 'heartbeat' environment has no 30-minute wait timer, so the heartbeat is stopping (no sync started). Add the timer in Settings › Environments › heartbeat."
+            exit 0
+          fi
+          hour=$(date -u +%H)
+          if [ "$hour" -ge 5 ] && [ "$hour" -le 22 ]; then
+            gh api -X POST "repos/$R/actions/workflows/update.yml/dispatches" -f ref=main
+            echo "Sync started."
+          else
+            echo "Night time (UTC) - no sync this time."
+          fi
+          gh api -X POST "repos/$R/actions/workflows/heartbeat.yml/dispatches" -f ref=main
+          echo "Next heartbeat queued."
