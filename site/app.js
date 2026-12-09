@@ -155,6 +155,15 @@
 
   let currentRun = null;
 
+  // Runs without a route hide the map card; the run card then spans the row.
+  function setMapShown(on) {
+    const card = document.querySelector(".map-card");
+    if (card.hidden === !on) return;
+    card.hidden = !on;
+    document.querySelector(".latest").classList.toggle("wide", !on);
+    if (on && map) map.invalidateSize();
+  }
+
   async function showRun(run, isLatest) {
     if (currentRun !== run) { closeRename(); renameMsg(""); }
     currentRun = run;
@@ -170,7 +179,9 @@
     document.querySelectorAll(".recent li").forEach((li) => li.classList.toggle("sel", +li.dataset.id === run.id && !isLatest));
 
     if (routeLayer) { routeLayer.remove(); routeLayer = null; }
-    mapMessage(run.d ? "Loading…" : "");
+    const indoor = /treadmill|indoor|virtual/.test(run.type || "");
+    if (indoor) setMapShown(false);                       // known straight away: no route to show
+    mapMessage(run.d && !indoor ? "Loading…" : "");
     if (!lapsOpen()) $("laps-btn").disabled = !run.d;
     if (lapsOpen()) renderLaps(null, run);
 
@@ -179,8 +190,9 @@
     $("laps-btn").disabled = !detail || !detail.laps;
     if (lapsOpen()) renderLaps(detail, run);
 
-    if (!run.d) { mapMessage("This run's map and laps haven't synced yet — older runs are added a few at a time."); return; }
-    if (!detail || !detail.route || !window.L) { mapMessage("No GPS route (treadmill / indoor)"); return; }
+    if (!run.d) { setMapShown(!indoor); mapMessage("This run's map and laps haven't synced yet — older runs are added a few at a time."); return; }
+    if (!detail || !detail.route || !window.L) { setMapShown(false); return; }   // treadmill / indoor: no map card
+    setMapShown(true);
     mapMessage("");
     routeLayer = L.polyline(decodePolyline(detail.route), {
       color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#fc4c02",

@@ -282,3 +282,11 @@ button.sync-chip:hover { color: var(--ink); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sync-chip.busy svg { animation: none; } }
 .laps-note.corrected { flex-basis: 100%; color: var(--ink); }
+
+/* run card first on desktop; full width (stats keep their half-width layout) when there's no map */
+.map-card[hidden] { display: none !important; }
+@media (min-width: 720px) {
+  .latest { order: -1; }
+  .latest.wide { grid-column: 1 / -1; min-height: 0; }
+  .latest.wide .stats4, .latest.wide .rename { max-width: calc(50% - 25px); }
+}
