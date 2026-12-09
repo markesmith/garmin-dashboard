@@ -294,3 +294,5 @@ button.sync-chip:hover { color: var(--ink); }
   .laps th, .laps td { padding: 8px 3px; }
   .laps tfoot td:first-child { font-size: 11.5px; }
 }
+.time-seg button { padding: 5px 12px; }
+.laps-foot .time-seg { flex: none; }

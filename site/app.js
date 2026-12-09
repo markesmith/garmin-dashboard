@@ -315,6 +315,18 @@
 
   // Auto Laps: split the run every N metres using the distance/time/HR/elevation series.
   let lapsMode = "watch";
+  let timeMode = "cum";                                   // Time column: "cum" (elapsed) or "lap" (each lap's own time)
+  try { timeMode = localStorage.getItem("lap-time-mode") === "lap" ? "lap" : "cum"; } catch (_) {}
+  const timeToggle = (n) => n < 2 ? "" : `
+    <div class="seg time-seg" role="tablist" aria-label="Time column">
+      <button data-t="cum" class="${timeMode === "cum" ? "on" : ""}">Cumulative</button>
+      <button data-t="lap" class="${timeMode === "lap" ? "on" : ""}">Lap time</button>
+    </div>`;
+  const wireTimeToggle = (body, redraw) => body.querySelectorAll(".time-seg button").forEach((b) => b.onclick = () => {
+    timeMode = b.dataset.t;
+    try { localStorage.setItem("lap-time-mode", timeMode); } catch (_) {}
+    redraw();
+  });
   let autoSplit = 1000;
   try { autoSplit = +localStorage.getItem("auto-split") || 1000; } catch (_) {}
   const SPLITS = [[400, "400 m"], [500, "0.5 km"], [1000, "1 km"], [1609.34, "1 mi"], [2000, "2 km"], [5000, "5 km"]];
@@ -392,7 +404,7 @@
     return `
       <div class="laps-wrap"><table class="laps">
         <thead><tr>
-          <th>Lap</th><th>${hd("Distance", "Km")}</th><th>Time</th><th>${hd("Avg pace", "Pace")}</th><th>${hd("Avg HR", "HR")}</th><th>${hd("Max HR", "Max")}</th>
+          <th>Lap</th><th>${hd("Distance", "Km")}</th><th>${timeMode === "lap" ? hd("Lap time", "Lap") : "Time"}</th><th>${hd("Avg pace", "Pace")}</th><th>${hd("Avg HR", "HR")}</th><th>${hd("Max HR", "Max")}</th>
           ${anyEle ? `<th>${hd("Ascent", "Asc")}</th><th>${hd("Descent", "Desc")}</th>` : ""}
         </tr></thead>
         <tbody>${laps.map((l, i) => {
@@ -401,7 +413,9 @@
           return `<tr class="${fast ? "fast" : ""}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
-            <td title="Lap time ${fmtDur(l.secs)}">${fmtDur(cum[i])}</td>
+            ${timeMode === "lap"
+              ? `<td title="Elapsed ${fmtDur(cum[i])}">${fmtDur(l.secs)}</td>`
+              : `<td title="Lap time ${fmtDur(l.secs)}">${fmtDur(cum[i])}</td>`}
             <td class="pace">${fmtPace(l.secs, l.km)}<span class="u">/km</span></td>
             <td>${l.hr ?? dash}</td>
             <td>${l.maxHr ?? dash}</td>
@@ -455,12 +469,14 @@
       body.innerHTML = lapsTable(watch) + `
         <div class="laps-foot">
           ${series ? `<button class="pill" id="auto-laps-btn">Auto Laps</button>` : ""}
+          ${timeToggle(watch.length)}
           ${corrected}
           <span class="laps-note">${watch.length} lap${watch.length === 1 ? "" : "s"} from your watch · fastest highlighted
           ${series ? "" : (watch.length === 1 ? "<br>Auto Laps will be available once this run's detailed data has synced." : "")}</span>
         </div>`;
       const btn = $("auto-laps-btn");
       if (btn) btn.onclick = () => { lapsMode = "auto"; renderLaps(detail, run); };
+      wireTimeToggle(body, () => renderLaps(detail, run));
       return;
     }
 
@@ -475,6 +491,7 @@
       ${lapsTable(laps, partialLast)}
       <div class="laps-foot">
         ${watch.length ? `<button class="link" id="watch-laps-btn">← Watch laps (${watch.length})</button>` : ""}
+        ${timeToggle(laps.length)}
         ${corrected}
         <span class="laps-note">Split every ${label} from the run's recorded data · fastest highlighted</span>
       </div>`;
@@ -485,6 +502,7 @@
     });
     const back = $("watch-laps-btn");
     if (back) back.onclick = () => { lapsMode = "watch"; renderLaps(detail, run); };
+    wireTimeToggle(body, () => renderLaps(detail, run));
   }
 
   // ---------- this week ----------
