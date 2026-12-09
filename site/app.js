@@ -387,7 +387,7 @@
     return laps;
   }
 
-  // partialLast: Auto Laps' leftover final split, which is too short to compare fairly.
+  // partialLast: Auto Laps' leftover final split when it's under 200 m, too short to compare fairly.
   // Every watch lap counts, however short — interval reps are often the fastest laps.
   function lapsTable(laps, partialLast = false) {
     const paces = laps.map((l) => (l.km > 0.02 && l.secs > 0 ? l.secs / l.km : null));
@@ -479,7 +479,8 @@
     }
 
     const laps = autoLaps(series, autoSplit, scale);
-    const partialLast = laps.length > 1 && laps[laps.length - 1].km * 1000 < autoSplit * 0.5;
+    // The leftover at the end counts like any lap, unless it's a scrap under 200 m (too short for a reliable pace).
+    const partialLast = laps.length > 1 && laps[laps.length - 1].km < 0.2;
     const label = (SPLITS.find(([v]) => Math.abs(v - autoSplit) < 1) || [0, `${autoSplit / 1000} km`])[1];
     $("laps-title").textContent = `Auto laps · ${label} · ${run.name}`;
     body.innerHTML = `
