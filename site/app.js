@@ -827,9 +827,16 @@
     const stale = () => Date.now() - new Date(DATA.updated) > STALE_MS;
     if (stale()) startSync(false);
     setInterval(() => { if (document.visibilityState === "visible" && !syncing && !newReady) checkForNew(); }, 2 * 60000);
+    // Coming back to kilom after a while (installed apps have no pull-to-refresh) counts as a fresh open:
+    // reload, so the normal start-up checks run, including asking for a sync if the data is stale.
+    let hiddenAt = 0;
     document.addEventListener("visibilitychange", async () => {
-      if (document.visibilityState !== "visible" || syncing || newReady) return;
-      touched = false;                                   // reopening the app counts as a fresh look
+      if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+      const busy = !$("rename-form").hidden || !$("token-form").hidden;
+      if (hiddenAt && Date.now() - hiddenAt > 5 * 60000 && !busy) { location.reload(); return; }
+      if (syncing) return;
+      if (newReady) { if (!busy) location.reload(); return; }
+      touched = false;
       if (!(await checkForNew()) && stale()) startSync(false);
     });
   }
