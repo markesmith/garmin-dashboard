@@ -118,7 +118,7 @@ def login() -> Garmin:
 
 def is_run(a: dict) -> bool:
     key = ((a.get("activityType") or {}).get("typeKey") or "").lower()
-    return "running" in key or key in {"run", "treadmill"}
+    return "run" in key or key == "treadmill"     # running, trail_running, virtual_run, ultra_run, ...
 
 
 def haversine(a, b) -> float:
