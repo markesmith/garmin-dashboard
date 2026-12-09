@@ -850,7 +850,7 @@
       if (!li) return;
       const run = RUNS.find((r) => r.id === +li.dataset.id);
       showRun(run, run === RUNS[0]);
-      document.querySelector(".map-card").scrollIntoView({ behavior: "smooth", block: "start" });
+      window.scrollTo({ top: 0, behavior: "smooth" });   // the run card is at the top (the map card may be hidden)
     });
     let searchTimer;
     $("run-search").addEventListener("input", (e) => {
