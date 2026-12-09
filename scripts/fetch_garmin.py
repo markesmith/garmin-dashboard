@@ -397,7 +397,11 @@ def main() -> None:
             if fails >= 3:
                 log("  Several failures in a row - stopping for this sync, will retry next time.")
                 break
-    log(f"Route/laps: fetched {done}; {len(runs) - len([r for r in runs if r['id'] in have])} runs still to backfill.")
+    remaining = len(runs) - len([r for r in runs if r["id"] in have])
+    log(f"Route/laps: fetched {done}; {remaining} runs still to backfill.")
+    if os.getenv("GITHUB_OUTPUT"):          # tells the workflow whether the heartbeat is still needed
+        with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+            fh.write(f"backfill_remaining={remaining}\n")
 
     # Tidy up files for runs that no longer exist (only after a full download, when we know the full list).
     if not prev and RUNS_DIR.exists():
@@ -423,6 +427,7 @@ def main() -> None:
         "updated": now,
         "fullAt": full_at,
         "historyStart": HISTORY_START,
+        "backfillRemaining": remaining,
         "runs": runs,
     }, separators=(",", ":")))
     log(f"Wrote {OUT_FILE.relative_to(ROOT)} ({OUT_FILE.stat().st_size // 1024} KB)")

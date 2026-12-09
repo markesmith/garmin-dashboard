@@ -86,7 +86,9 @@ The token is stored only in that browser on that device. It can start this repo'
 
 ## The 30-minute timer
 
-GitHub's own schedule is unreliable for new accounts and repos, so kilom keeps its own timer inside GitHub. The **Heartbeat** workflow waits 30 minutes in an environment called `heartbeat`, starts a sync (05:00–22:59 UTC), then queues the next heartbeat. No machine runs while it waits. Each sync also restarts the heartbeat if it has stopped.
+While your history is filling in, kilom keeps its own timer inside GitHub, because GitHub's own schedule is unreliable for new accounts and repos. The **Heartbeat** workflow waits 30 minutes in an environment called `heartbeat`, starts a sync (05:00–22:59 UTC), then queues the next heartbeat. No machine runs while it waits. Each sync also restarts the heartbeat if it has stopped.
+
+**Once every run has its map and laps, the heartbeat stops by itself.** From then on kilom syncs when you open it or switch back to it (if the data is more than 5 minutes old), or when you tap **Updated…**. A daily scheduled sync also runs if GitHub's schedule cooperates, which keeps the Garmin login fresh.
 
 One-time setup: **Settings › Environments › heartbeat › Wait timer › 30 minutes › Save**. Without the timer, the heartbeat stops itself straight away instead of looping.
 

@@ -33,6 +33,14 @@ jobs:
             echo "::warning::The 'heartbeat' environment has no 30-minute wait timer, so the heartbeat is stopping (no sync started). Add the timer in Settings › Environments › heartbeat."
             exit 0
           fi
+          # Stop once the history is complete (the last sync reports how many runs are left).
+          left=$(curl -fsS "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data.json?t=$(date +%s)" \
+                 | python3 -c 'import json,sys; print(json.load(sys.stdin).get("backfillRemaining", ""))' || true)
+          echo "Runs still to backfill: ${left:-unknown}"
+          if [ "$left" = "0" ]; then
+            echo "History complete - heartbeat stopping. kilom now syncs when opened or tapped."
+            exit 0
+          fi
           hour=$(date -u +%H)
           if [ "$hour" -ge 5 ] && [ "$hour" -le 22 ]; then
             gh api -X POST "repos/$R/actions/workflows/update.yml/dispatches" -f ref=main
