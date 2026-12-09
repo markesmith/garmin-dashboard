@@ -307,15 +307,15 @@
   try { autoSplit = +localStorage.getItem("auto-split") || 1000; } catch (_) {}
   const SPLITS = [[400, "400 m"], [500, "0.5 km"], [1000, "1 km"], [1609.34, "1 mi"], [2000, "2 km"], [5000, "5 km"]];
 
-  function decodeSeries(sr) {
+  function decodeSeries(sr, scale = 1) {
     const n = sr.d.length, D = new Array(n), T = new Array(n);
     let d = 0, t = 0;
-    for (let i = 0; i < n; i++) { d += sr.d[i]; t += sr.t[i]; D[i] = d; T[i] = t; }
+    for (let i = 0; i < n; i++) { d += sr.d[i]; t += sr.t[i]; D[i] = d * scale; T[i] = t; }
     return { D, T, H: sr.hr || null, E: sr.e || null };
   }
 
-  function autoLaps(sr, split) {
-    const { D, T, H, E } = decodeSeries(sr);
+  function autoLaps(sr, split, scale = 1) {
+    const { D, T, H, E } = decodeSeries(sr, scale);
     const total = D[D.length - 1];
     const at = (x, arr) => {                       // value of arr at distance x (linear interpolation)
       let lo = 0, hi = D.length - 1;
@@ -410,7 +410,15 @@
     $("laps-title").textContent = `Laps · ${run.name}`;
     if (!detail) { body.innerHTML = `<div class="laps-note">${run.d ? "Loading…" : "Laps for this run haven't synced yet."}</div>`; return; }
 
-    const watch = detail.laps || [];
+    // If the run's distance was corrected after recording (treadmill calibration, or edited in
+    // Garmin Connect), the recorded data and laps still hold the old distance: scale them to match.
+    const recordedKm = detail.s && detail.s.d ? detail.s.d.reduce((a, v) => a + v, 0) / 1000
+      : (detail.laps || []).reduce((a, l) => a + (l.km || 0), 0);
+    const scale = recordedKm > 0.1 && run.km > 0 && Math.abs(run.km / recordedKm - 1) > 0.01 ? run.km / recordedKm : 1;
+    const corrected = scale !== 1
+      ? `<span class="laps-note corrected">Distances adjusted to the corrected total of ${fmtKm(run.km, 2)} km (recorded as ${fmtKm(recordedKm, 2)} km).</span>`
+      : "";
+    const watch = (detail.laps || []).map((l) => (scale === 1 ? l : { ...l, km: l.km * scale }));
     const series = detail.s && detail.s.d && detail.s.d.length > 1 ? detail.s : null;
     const mode = series && (lapsMode === "auto" || !watch.length) ? "auto" : "watch";
 
@@ -419,6 +427,7 @@
       body.innerHTML = lapsTable(watch) + `
         <div class="laps-foot">
           ${series ? `<button class="pill" id="auto-laps-btn">Auto Laps</button>` : ""}
+          ${corrected}
           <span class="laps-note">${watch.length} lap${watch.length === 1 ? "" : "s"} from your watch · fastest highlighted<span class="hl"> · bar shows relative pace</span>
           ${series ? "" : (watch.length === 1 ? "<br>Auto Laps will be available once this run's detailed data has synced." : "")}</span>
         </div>`;
@@ -427,7 +436,7 @@
       return;
     }
 
-    const laps = autoLaps(series, autoSplit);
+    const laps = autoLaps(series, autoSplit, scale);
     const partialLast = laps.length > 1 && laps[laps.length - 1].km * 1000 < autoSplit * 0.5;
     const label = (SPLITS.find(([v]) => Math.abs(v - autoSplit) < 1) || [0, `${autoSplit / 1000} km`])[1];
     $("laps-title").textContent = `Auto laps · ${label} · ${run.name}`;
@@ -438,6 +447,7 @@
       ${lapsTable(laps, partialLast)}
       <div class="laps-foot">
         ${watch.length ? `<button class="link" id="watch-laps-btn">← Watch laps (${watch.length})</button>` : ""}
+        ${corrected}
         <span class="laps-note">Split every ${label} from the run's recorded data · fastest highlighted</span>
       </div>`;
     body.querySelectorAll(".split-seg button").forEach((b) => b.onclick = () => {

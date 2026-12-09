@@ -281,3 +281,4 @@ button.sync-chip:hover { color: var(--ink); }
 .sync-chip.busy svg { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sync-chip.busy svg { animation: none; } }
+.laps-note.corrected { flex-basis: 100%; color: var(--ink); }
