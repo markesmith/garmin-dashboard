@@ -454,7 +454,7 @@
     const mon = mondayOf(today);
     const sun = addDays(mon, 6);
     const week = inRange(RUNS, mon, addDays(mon, 7));
-    const last = summarise(inRange(RUNS, addDays(mon, -7), addDays(today, -7)));  // last week, up to this exact time 7 days ago
+    const last = summarise(inRange(RUNS, addDays(mon, -7), addDays(startOfDay(today), -6)));  // last week, Monday to the end of the same weekday (whole days)
     const s = summarise(week);
 
     $("week-range").textContent = `${dm(mon)} – ${dm(sun)}`;
