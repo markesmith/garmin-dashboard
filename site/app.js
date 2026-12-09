@@ -367,7 +367,7 @@
     const proper = (i) => !(partialLast && i === laps.length - 1);
     const full = paces.filter((p, i) => p && proper(i));
     const valid = full.length ? full : paces.filter((p) => p);
-    const fastest = Math.min(...valid), slowest = Math.max(...valid);
+    const fastest = Math.min(...valid);
     const anyEle = laps.some((l) => l.minEle != null || l.maxEle != null);
     const cum = [];                                       // Time column: elapsed time at the end of each lap
     laps.reduce((t, l, i) => (cum[i] = t + l.secs), 0);
@@ -382,13 +382,12 @@
         </tr></thead>
         <tbody>${laps.map((l, i) => {
           const p = paces[i];
-          const w = p && slowest > fastest ? 8 + 30 * (1 - Math.min(1, Math.max(0, (p - fastest) / (slowest - fastest)))) : 24;
           const fast = p === fastest && laps.length > 1 && (proper(i) || !full.length);
           return `<tr class="${fast ? "fast" : ""}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
             <td title="Lap time ${fmtDur(l.secs)}">${fmtDur(cum[i])}</td>
-            <td class="pace">${p ? `<span class="pbar" style="width:${w.toFixed(0)}px"></span>` : ""}${fmtPace(l.secs, l.km)}<span class="u">/km</span></td>
+            <td class="pace">${fmtPace(l.secs, l.km)}<span class="u">/km</span></td>
             <td>${l.hr ?? dash}</td>
             <td>${l.maxHr ?? dash}</td>
             ${anyEle ? `<td>${m(l.minEle)}</td><td>${m(l.maxEle)}</td>` : ""}
@@ -442,7 +441,7 @@
         <div class="laps-foot">
           ${series ? `<button class="pill" id="auto-laps-btn">Auto Laps</button>` : ""}
           ${corrected}
-          <span class="laps-note">${watch.length} lap${watch.length === 1 ? "" : "s"} from your watch · fastest highlighted<span class="hl"> · bar shows relative pace</span>
+          <span class="laps-note">${watch.length} lap${watch.length === 1 ? "" : "s"} from your watch · fastest highlighted
           ${series ? "" : (watch.length === 1 ? "<br>Auto Laps will be available once this run's detailed data has synced." : "")}</span>
         </div>`;
       const btn = $("auto-laps-btn");
