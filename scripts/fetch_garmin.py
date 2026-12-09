@@ -321,7 +321,14 @@ def load_previous() -> dict | None:
 
 
 def fetch_runs(g: Garmin, start: str) -> list[dict]:
-    acts = g.get_activities_by_date(start, date.today().isoformat())
+    # Ask Garmin for running activities only (includes treadmill, trail, track and virtual runs);
+    # rides and everything else are never downloaded. is_run() double-checks.
+    acts = g.get_activities_by_date(start, date.today().isoformat(), activitytype="running")
+    kinds: dict[str, int] = {}
+    for a in acts:
+        k = (a.get("activityType") or {}).get("typeKey") or "?"
+        kinds[k] = kinds.get(k, 0) + 1
+    log(f"Garmin returned {len(acts)} activities: {kinds}")
     return [slim(a) for a in acts if is_run(a) and (a.get("distance") or 0) > 0]
 
 
