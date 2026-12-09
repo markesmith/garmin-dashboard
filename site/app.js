@@ -689,10 +689,11 @@
 
   // ---------- footer ----------
   // ---------- keeping data fresh ----------
+  const SYNC_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   // GitHub's 30-minute schedule is unreliable, so kilom also asks for a sync itself when opened with
   // stale data (on devices that have the rename token), and checks for new data while it's open.
   let DATA = null, syncing = false, newReady = false, touched = false;
-  const STALE_MS = 20 * 60000;
+  const STALE_MS = 5 * 60000;          // opening kilom syncs if the data is older than this
 
   // What the person would actually notice changing (ignores the timestamp of syncs that found nothing new).
   const signature = (d) => {
@@ -708,7 +709,12 @@
       $("updated").innerHTML = `<button class="link inline-link" id="new-data">New data · tap to refresh</button>`;
       $("new-data").onclick = () => location.reload();
     } else {
-      $("updated").textContent = syncing ? "Syncing with Garmin…" : updated ? `Updated ${ago(updated)}` : "";
+      const canSync = repoInfo() && LS.get("gh-token");
+      if (syncing) $("updated").innerHTML = `<span class="sync-chip busy">${SYNC_ICON}Syncing…</span>`;
+      else if (canSync && updated) {
+        $("updated").innerHTML = `<button class="sync-chip" id="sync-top" title="Sync with Garmin now">${SYNC_ICON}Updated ${ago(updated)}</button>`;
+        $("sync-top").onclick = () => startSync(true);
+      } else $("updated").textContent = updated ? `Updated ${ago(updated)}` : "";
     }
     const info = repoInfo();
     let sync = "";
@@ -740,7 +746,7 @@
 
   async function startSync(manual) {
     if (syncing || !repoInfo() || !LS.get("gh-token")) return;
-    if (!manual && Date.now() - (+LS.get("last-sync-request") || 0) < 10 * 60000) return;  // don't pile up runs
+    if (!manual && Date.now() - (+LS.get("last-sync-request") || 0) < 5 * 60000) return;  // don't pile up runs
     syncing = true; renderFooter();
     LS.set("last-sync-request", String(Date.now()));
     let ok = false;

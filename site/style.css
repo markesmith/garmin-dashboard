@@ -270,3 +270,14 @@ body.map-open { overflow: hidden; }
 .inline-link:disabled { color: var(--ink-2); cursor: default; }
 .top .inline-link { font-size: 13px; }
 .backfill { margin-top: 4px; }
+
+/* tap-to-sync in the header */
+.sync-chip {
+  display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 13px; color: var(--ink-2);
+  background: var(--track); border: 0; border-radius: 999px; padding: 4px 10px; cursor: pointer; white-space: nowrap;
+}
+button.sync-chip:hover { color: var(--ink); }
+.sync-chip.busy { color: var(--accent); }
+.sync-chip.busy svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sync-chip.busy svg { animation: none; } }
