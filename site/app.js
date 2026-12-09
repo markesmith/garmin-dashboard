@@ -461,7 +461,7 @@
     $("week-km").textContent = fmtKm(s.km);
     let sub = `${s.n} run${s.n === 1 ? "" : "s"} · ${fmtDur(s.secs) === "—" ? "0:00" : fmtDur(s.secs)}`;
     const diff = s.km - last.km;
-    if (last.km > 0 || s.km > 0) sub += ` · ${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} km vs this time last week`;
+    if (last.km > 0 || s.km > 0) sub += ` · ${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} km vs last week`;
     $("week-sub").textContent = sub;
 
     const perDay = DAYS.map((_, i) => {
