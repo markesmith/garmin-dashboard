@@ -264,3 +264,9 @@ body.map-open { overflow: hidden; }
 .rename-msg.err { color: #e5484d; }
 .rename[hidden], .rename-msg[hidden], .pencil[hidden] { display: none !important; }
 .name-row[hidden] { display: none !important; }
+
+/* footer sync + backfill */
+.inline-link { padding: 0 !important; font-size: inherit; color: var(--accent); }
+.inline-link:disabled { color: var(--ink-2); cursor: default; }
+.top .inline-link { font-size: 13px; }
+.backfill { margin-top: 4px; }

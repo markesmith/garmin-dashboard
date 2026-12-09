@@ -688,14 +688,71 @@
   }
 
   // ---------- footer ----------
-  function renderFooter(updated) {
-    $("updated").textContent = updated ? `Updated ${ago(updated)}` : "";
-    const m = location.hostname.match(/^([^.]+)\.github\.io$/);
-    const repo = location.pathname.split("/").filter(Boolean)[0];
-    const refresh = m && repo
-      ? ` · <a href="https://github.com/${m[1]}/${repo}/actions/workflows/update.yml" target="_blank" rel="noopener">Refresh now</a>`
+  // ---------- keeping data fresh ----------
+  // GitHub's 30-minute schedule is unreliable, so kilom also asks for a sync itself when opened with
+  // stale data (on devices that have the rename token), and checks for new data while it's open.
+  let DATA = null, syncing = false, newReady = false, touched = false;
+  const STALE_MS = 20 * 60000;
+
+  // What the person would actually notice changing (ignores the timestamp of syncs that found nothing new).
+  const signature = (d) => {
+    const runs = d.runs || [];
+    let h = 0;
+    for (const r of runs) for (const ch of `${r.id}${r.name}${r.d || 0}`) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    return `${runs.length}:${h}`;
+  };
+
+  function renderFooter() {
+    const updated = DATA && DATA.updated;
+    if (newReady) {
+      $("updated").innerHTML = `<button class="link inline-link" id="new-data">New data · tap to refresh</button>`;
+      $("new-data").onclick = () => location.reload();
+    } else {
+      $("updated").textContent = syncing ? "Syncing with Garmin…" : updated ? `Updated ${ago(updated)}` : "";
+    }
+    const info = repoInfo();
+    let sync = "";
+    if (info && LS.get("gh-token")) sync = ` · <button class="link inline-link" id="sync-now"${syncing ? " disabled" : ""}>Sync now</button>`;
+    else if (info) sync = ` · <a href="https://github.com/${info.owner}/${info.repo}/actions/workflows/update.yml" target="_blank" rel="noopener">Refresh now</a>`;
+    const total = RUNS.length, done = RUNS.filter((r) => r.d).length;
+    const backfill = total && done < total
+      ? `<div class="backfill">Maps &amp; laps: ${done.toLocaleString()} of ${total.toLocaleString()} runs synced · older runs fill in automatically</div>`
       : "";
-    $("foot").innerHTML = `Data from Garmin Connect · syncs every 30 min${refresh}`;
+    $("foot").innerHTML = `Data from Garmin Connect${sync}${backfill}`;
+    const b = $("sync-now");
+    if (b) b.onclick = () => startSync(true);
+  }
+
+  async function checkForNew() {
+    try {
+      const d = await (await fetch(`data.json?t=${Date.now()}`, { cache: "no-store" })).json();
+      if (d.updated === DATA.updated) return false;
+      if (signature(d) === signature(DATA)) {          // synced, nothing visible changed
+        DATA.updated = d.updated; syncing = false; renderFooter();
+        return true;
+      }
+      const busy = !$("rename-form").hidden || !$("token-form").hidden;
+      if (!touched && !busy) { location.reload(); return true; }
+      syncing = false; newReady = true; renderFooter();
+      return true;
+    } catch (_) { return false; }
+  }
+
+  async function startSync(manual) {
+    if (syncing || !repoInfo() || !LS.get("gh-token")) return;
+    if (!manual && Date.now() - (+LS.get("last-sync-request") || 0) < 10 * 60000) return;  // don't pile up runs
+    syncing = true; renderFooter();
+    LS.set("last-sync-request", String(Date.now()));
+    let ok = false;
+    try { ok = (await gh("/actions/workflows/update.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) })).ok; } catch (_) {}
+    if (!ok) { syncing = false; renderFooter(); return; }
+    const t0 = Date.now();
+    const poll = async () => {
+      if (await checkForNew()) return;
+      if (Date.now() - t0 < 4 * 60000) setTimeout(poll, 15000);
+      else { syncing = false; renderFooter(); }
+    };
+    setTimeout(poll, 35000);                             // a sync takes ~40-60 s end to end
   }
 
   // ---------- boot ----------
@@ -720,7 +777,8 @@
     const today = new Date();
     applyPendingRenames();
 
-    renderFooter(data.updated);
+    DATA = data;
+    renderFooter();
     if (window.L) initMap();
 
     if (RUNS.length) showRun(RUNS[0], true);
@@ -764,9 +822,15 @@
       if (Math.abs(innerWidth - w) > 40) { w = innerWidth; renderVolume(volMode(), today); }
     });
     // keep the "Updated x ago" fresh, and reload data when the tab comes back into view
-    setInterval(() => renderFooter(data.updated), 60000);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && Date.now() - new Date(data.updated) > 15 * 60000) location.reload();
+    setInterval(renderFooter, 60000);
+    ["pointerdown", "keydown"].forEach((ev) => addEventListener(ev, () => (touched = true), { passive: true }));
+    const stale = () => Date.now() - new Date(DATA.updated) > STALE_MS;
+    if (stale()) startSync(false);
+    setInterval(() => { if (document.visibilityState === "visible" && !syncing && !newReady) checkForNew(); }, 2 * 60000);
+    document.addEventListener("visibilitychange", async () => {
+      if (document.visibilityState !== "visible" || syncing || newReady) return;
+      touched = false;                                   // reopening the app counts as a fresh look
+      if (!(await checkForNew()) && stale()) startSync(false);
     });
   }
 
