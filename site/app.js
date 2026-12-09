@@ -156,6 +156,7 @@
   let currentRun = null;
 
   async function showRun(run, isLatest) {
+    if (currentRun !== run) { closeRename(); renameMsg(""); }
     currentRun = run;
     selectedId = run.id;
     $("latest-label").textContent = isLatest ? "Latest run" : "Selected run";
@@ -187,6 +188,104 @@
     }).addTo(map);
     map.invalidateSize();
     map.fitBounds(routeLayer.getBounds(), { padding: [22, 22] });
+  }
+
+  // ---------- rename (sends the new name to Garmin via a GitHub Actions run) ----------
+  const LS = {
+    get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} },
+    del: (k) => { try { localStorage.removeItem(k); } catch (_) {} },
+  };
+  const repoInfo = () => {
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+    const repo = location.pathname.split("/").filter(Boolean)[0];
+    if (m && repo) return { owner: m[1], repo };
+    const o = LS.get("gh-repo");                        // for testing off GitHub Pages: "owner/repo"
+    return o ? { owner: o.split("/")[0], repo: o.split("/")[1] } : null;
+  };
+  const pendingRenames = () => { try { return JSON.parse(LS.get("pending-renames") || "{}"); } catch (_) { return {}; } };
+  const savePending = (p) => LS.set("pending-renames", JSON.stringify(p));
+
+  // Until the sync finishes, show names saved on this device; drop them once the data catches up.
+  function applyPendingRenames() {
+    const p = pendingRenames(), now = Date.now();
+    for (const [id, v] of Object.entries(p)) {
+      const run = RUNS.find((r) => r.id === +id);
+      if (!run || run.name === v.name || now - v.at > 20 * 60000) delete p[id];
+      else run.name = v.name;
+    }
+    savePending(p);
+  }
+
+  function renameMsg(text, err) {
+    const m = $("rename-msg");
+    m.hidden = !text; m.textContent = text || ""; m.classList.toggle("err", !!err);
+  }
+  function closeRename() {
+    $("rename-form").hidden = true; $("token-form").hidden = true;
+    $("rename-btn").hidden = false; document.querySelector(".name-row").hidden = false;
+  }
+
+  function openRename() {
+    renameMsg("");
+    if (!repoInfo()) { renameMsg("Renaming works on your GitHub Pages address.", true); return; }
+    $("rename-btn").hidden = true;
+    if (!LS.get("gh-token")) {
+      $("token-form").hidden = false; $("token-input").value = ""; $("token-input").focus();
+      return;
+    }
+    $("rename-form").hidden = false;
+    document.querySelector(".name-row").hidden = true;      // the input takes the title's place
+    const inp = $("rename-input");
+    inp.value = currentRun.name; inp.focus(); inp.select();
+  }
+
+  async function gh(path, opts = {}) {
+    const { owner, repo } = repoInfo();
+    return fetch(`https://api.github.com/repos/${owner}/${repo}${path}`, {
+      ...opts,
+      headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${LS.get("gh-token")}`, "X-GitHub-Api-Version": "2022-11-28", ...(opts.headers || {}) },
+    });
+  }
+
+  async function saveToken(e) {
+    e.preventDefault();
+    const t = $("token-input").value.trim();
+    if (!t) return;
+    LS.set("gh-token", t);
+    renameMsg("Checking token…");
+    let ok = false;
+    try { ok = (await gh("/actions/workflows/update.yml")).ok; } catch (_) {}
+    if (!ok) { LS.del("gh-token"); renameMsg("GitHub didn't accept that token. Check it has Actions: Read and write access to this repository.", true); return; }
+    renameMsg("");
+    $("token-form").hidden = true;
+    openRename();
+  }
+
+  async function saveRename(e) {
+    e.preventDefault();
+    const run = currentRun;
+    const name = $("rename-input").value.replace(/\s+/g, " ").trim();
+    if (!name || name === run.name) { closeRename(); return; }
+    renameMsg("Saving…");
+    let res;
+    try {
+      res = await gh("/actions/workflows/update.yml/dispatches", {
+        method: "POST",
+        body: JSON.stringify({ ref: "main", inputs: { rename_id: String(run.id), rename_name: name } }),
+      });
+    } catch (_) { renameMsg("Couldn't reach GitHub. Check your connection and try again.", true); return; }
+    if (res.status === 401 || res.status === 403) { renameMsg("GitHub refused the token (it may have expired). Tap Forget token and add a new one.", true); return; }
+    if (!res.ok) { renameMsg(`GitHub returned an error (${res.status}). Try again in a minute.`, true); return; }
+
+    run.name = name;
+    const p = pendingRenames(); p[run.id] = { name, at: Date.now() }; savePending(p);
+    $("latest-name").textContent = name;
+    if (lapsOpen()) $("laps-title").textContent = $("laps-title").textContent.replace(/[^·]*$/, " " + name);
+    document.querySelectorAll(`#recent li[data-id="${run.id}"] .r-name`).forEach((el) => (el.textContent = name));
+    closeRename();
+    renameMsg("Renamed. Updating Garmin Connect, which takes about a minute.");
+    setTimeout(() => { if (currentRun === run) renameMsg(""); }, 6000);
   }
 
   // ---------- laps ----------
@@ -619,6 +718,7 @@
     RUNS = (data.runs || []).filter((r) => r.start).map((r) => ({ ...r, date: parseLocal(r.start) }))
       .sort((a, b) => b.date - a.date);
     const today = new Date();
+    applyPendingRenames();
 
     renderFooter(data.updated);
     if (window.L) initMap();
@@ -644,6 +744,13 @@
     });
     $("search-clear").addEventListener("click", () => { clearSearchBox(); renderRecent(today); $("run-search").focus(); });
     $("laps-close").addEventListener("click", () => setLaps(false));
+    $("rename-btn").addEventListener("click", openRename);
+    $("rename-form").addEventListener("submit", saveRename);
+    $("token-form").addEventListener("submit", saveToken);
+    $("rename-cancel").addEventListener("click", () => { closeRename(); renameMsg(""); });
+    $("token-cancel").addEventListener("click", () => { closeRename(); renameMsg(""); });
+    $("token-forget").addEventListener("click", () => { LS.del("gh-token"); closeRename(); renameMsg("Token removed from this device."); });
+    $("rename-input").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeRename(); renameMsg(""); } });
 
     renderWeek(today);
     const avgMode = wireSeg("avg", (v) => renderAverages(v, today));

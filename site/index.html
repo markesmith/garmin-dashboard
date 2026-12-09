@@ -33,7 +33,29 @@
       </section>
       <section class="card latest">
         <div class="eyebrow" id="latest-label">Latest run</div>
-        <h2 id="latest-name">—</h2>
+        <div class="name-row">
+          <h2 id="latest-name">—</h2>
+          <button id="rename-btn" class="pencil" aria-label="Rename this run" title="Rename">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z M14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <form id="rename-form" class="rename" hidden>
+          <input id="rename-input" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="New run name">
+          <div class="rename-actions">
+            <button type="submit" class="pill on">Save</button>
+            <button type="button" class="link" id="rename-cancel">Cancel</button>
+            <button type="button" class="link subtle" id="token-forget">Forget token</button>
+          </div>
+        </form>
+        <form id="token-form" class="rename" hidden>
+          <div class="small">To rename runs from kilom, paste your GitHub access token. You only do this once on each device.</div>
+          <input id="token-input" type="password" autocomplete="off" placeholder="github_pat_…" aria-label="GitHub access token">
+          <div class="rename-actions">
+            <button type="submit" class="pill on">Save token</button>
+            <button type="button" class="link" id="token-cancel">Cancel</button>
+          </div>
+        </form>
+        <div id="rename-msg" class="rename-msg" hidden></div>
         <div class="muted" id="latest-date"></div>
         <div class="stats4">
           <div><span class="big" id="latest-km">—</span><span class="unit">km</span><label>Distance</label></div>

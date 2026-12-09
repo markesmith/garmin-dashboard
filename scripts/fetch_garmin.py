@@ -325,9 +325,24 @@ def fetch_runs(g: Garmin, start: str) -> list[dict]:
     return [slim(a) for a in acts if is_run(a) and (a.get("distance") or 0) > 0]
 
 
+def rename_request() -> tuple[int, str] | None:
+    """A rename sent from the dashboard (workflow inputs RENAME_ID / RENAME_NAME)."""
+    rid, name = os.getenv("RENAME_ID", "").strip(), " ".join(os.getenv("RENAME_NAME", "").split())
+    if not rid and not name:
+        return None
+    if not rid.isdigit() or not name or len(name) > 100:
+        sys.exit("Rename request ignored: needs a numeric activity id and a name of 1-100 characters.")
+    return int(rid), name
+
+
 def main() -> None:
+    rename = rename_request()
     g = login()
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    if rename:
+        g.set_activity_name(str(rename[0]), rename[1])
+        log(f"Renamed activity {rename[0]} in Garmin Connect.")
 
     prev = load_previous()
     if prev:
@@ -390,6 +405,11 @@ def main() -> None:
             r["d"] = 1
         else:
             r.pop("d", None)
+
+    if rename:   # older runs come from the previous data.json, so apply the new name here too
+        for r in runs:
+            if r["id"] == rename[0]:
+                r["name"] = rename[1]
 
     OUT_FILE.parent.mkdir(exist_ok=True)
     OUT_FILE.write_text(json.dumps({

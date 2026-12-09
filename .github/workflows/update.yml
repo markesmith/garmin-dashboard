@@ -10,6 +10,14 @@ on:
         description: "Re-download the whole history"
         type: boolean
         default: false
+      rename_id:
+        description: "Rename: Garmin activity id (used by the dashboard's rename button)"
+        type: string
+        default: ""
+      rename_name:
+        description: "Rename: new name"
+        type: string
+        default: ""
   push:
     branches: [main]
     paths: ["site/**", "scripts/**", ".github/workflows/**"]
@@ -49,6 +57,8 @@ jobs:
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
           HISTORY_START: ${{ vars.HISTORY_START || '2000-01-01' }}
           FULL_REFRESH: ${{ inputs.full_refresh }}
+          RENAME_ID: ${{ inputs.rename_id }}
+          RENAME_NAME: ${{ inputs.rename_name }}
           PREVIOUS_DATA_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data.json
           PRIVACY_TRIM_M: ${{ vars.PRIVACY_TRIM_M || '200' }}
           BACKFILL_PER_SYNC: ${{ vars.BACKFILL_PER_SYNC || '15' }}

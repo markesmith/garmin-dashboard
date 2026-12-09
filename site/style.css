@@ -241,3 +241,26 @@ body.map-open { overflow: hidden; }
 .more-row { justify-content: center; display: flex !important; cursor: default !important; }
 .more-row:hover { background: none !important; }
 .more-row .link { padding: 6px 0; }
+
+/* rename */
+.name-row { display: flex; align-items: center; gap: 6px; }
+.name-row h2 { min-width: 0; overflow-wrap: anywhere; }
+.pencil {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.pencil:hover, .pencil:focus-visible { background: var(--track); color: var(--ink); }
+.rename { margin: 8px 0 4px; display: flex; flex-direction: column; gap: 10px; }
+.rename input {
+  width: 100%; font: inherit; font-size: 17px; font-weight: 600; color: var(--ink);
+  background: var(--card); border: 1px solid var(--accent); border-radius: 10px; padding: 9px 12px; outline: none;
+}
+#token-input { font-size: 16px; font-weight: 400; }
+.rename-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.rename-actions .link { padding: 0; }
+.rename-actions .subtle { color: var(--ink-2); font-size: 13px; margin-left: auto; }
+.pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rename-msg { font-size: 13px; color: var(--ink-2); margin-top: 6px; }
+.rename-msg.err { color: #e5484d; }
+.rename[hidden], .rename-msg[hidden], .pencil[hidden] { display: none !important; }
+.name-row[hidden] { display: none !important; }

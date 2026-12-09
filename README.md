@@ -70,6 +70,20 @@ To install it as an app: on Android Chrome, open **⋮ › Install app**. On iPh
 - Your run data is **not committed** to the repo. It only exists in the published page.
 - The Garmin token is stored encrypted (`state/tokens.enc`) and can only be decrypted with your `TOKEN_KEY` secret. That's how the token keeps refreshing itself between runs.
 
+## Renaming runs
+
+Tap the pencil next to a run's name, type the new name and tap **Save**. kilom renames the activity in Garmin Connect too, and the dashboard updates about a minute later.
+
+The first time on each phone or computer, kilom asks for a GitHub access token. This is what lets the page start the rename job, because the page itself can't change anything. To create one:
+
+1. On GitHub, go to **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
+2. **Token name**: `kilom rename`. **Expiration**: whatever you're comfortable with (up to a year; GitHub emails you before it expires).
+3. **Repository access**: **Only select repositories** › `garmin-dashboard`.
+4. **Permissions › Repository permissions › Actions**: **Read and write**. Leave everything else as it is.
+5. **Generate token**, copy it (it starts `github_pat_`) and paste it into kilom when asked.
+
+The token is stored only in that browser on that device. It can start this repo's jobs, and that's all it can do. Use **Forget token** in the rename box to remove it from a device.
+
 ## How syncing works
 
 Your whole history is downloaded once. After that, each sync re-checks only the last 6 weeks and reuses the rest, so it takes seconds. Once a week it re-downloads everything to pick up older edits or deletions. To force that now, use **Run workflow** and tick **Re-download the whole history**.
