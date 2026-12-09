@@ -369,6 +369,8 @@
     const valid = full.length ? full : paces.filter((p) => p);
     const fastest = Math.min(...valid), slowest = Math.max(...valid);
     const anyEle = laps.some((l) => l.minEle != null || l.maxEle != null);
+    const cum = [];                                       // Time column: elapsed time at the end of each lap
+    laps.reduce((t, l, i) => (cum[i] = t + l.secs), 0);
     const dash = "—";
     const hd = (long, short) => `<span class="hl">${long}</span><span class="hs">${short}</span>`;
     const m = (v) => (v == null ? dash : `${v}<span class="u">m</span>`);
@@ -385,7 +387,7 @@
           return `<tr class="${fast ? "fast" : ""}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
-            <td>${fmtDur(l.secs)}</td>
+            <td title="Lap time ${fmtDur(l.secs)}">${fmtDur(cum[i])}</td>
             <td class="pace">${p ? `<span class="pbar" style="width:${w.toFixed(0)}px"></span>` : ""}${fmtPace(l.secs, l.km)}<span class="u">/km</span></td>
             <td>${l.hr ?? dash}</td>
             <td>${l.maxHr ?? dash}</td>
@@ -396,8 +398,8 @@
       </table></div>`;
   }
 
-  // Bottom row: averages across laps. Pace and HR are weighted by time (so a short lap counts less),
-  // matching how Garmin averages a whole run; the other columns are plain means of the laps.
+  // Bottom row (no label): total distance and time; pace and HR across the whole run, weighted by time
+  // (matching how Garmin averages a run); elevation columns are means of the laps.
   function avgRow(laps, anyEle, m, dash) {
     const mean = (vals) => { const v = vals.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const totKm = laps.reduce((a, l) => a + l.km, 0);
@@ -407,9 +409,9 @@
     const hr = hrT ? Math.round(hrL.reduce((a, l) => a + l.hr * l.secs, 0) / hrT) : null;
     const r = (v) => (v == null ? null : Math.round(v));
     return `<tfoot><tr>
-      <td>Avg</td>
-      <td>${fmtKm(totKm / laps.length, 2)}<span class="u">km</span></td>
-      <td>${fmtDur(totS / laps.length)}</td>
+      <td></td>
+      <td>${fmtKm(totKm, 2)}<span class="u">km</span></td>
+      <td>${fmtDur(totS)}</td>
       <td class="pace">${fmtPace(totS, totKm)}<span class="u">/km</span></td>
       <td>${hr ?? dash}</td>
       <td>${r(mean(laps.map((l) => l.maxHr))) ?? dash}</td>
