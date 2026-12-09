@@ -404,7 +404,7 @@
     return `
       <div class="laps-wrap"><table class="laps">
         <thead><tr>
-          <th>Lap</th><th>${hd("Distance", "Km")}</th><th>${timeMode === "lap" ? hd("Lap time", "Lap") : "Time"}</th><th>${hd("Avg pace", "Pace")}</th><th>${hd("Avg HR", "HR")}</th><th>${hd("Max HR", "Max")}</th>
+          <th>Lap</th><th>${hd("Distance", "Km")}</th><th>${timeMode === "lap" ? "Lap" : "Time"}</th><th>${hd("Avg pace", "Pace")}</th><th>${hd("Avg HR", "HR")}</th><th>${hd("Max HR", "Max")}</th>
           ${anyEle ? `<th>${hd("Ascent", "Asc")}</th><th>${hd("Descent", "Desc")}</th>` : ""}
         </tr></thead>
         <tbody>${laps.map((l, i) => {
@@ -413,9 +413,7 @@
           return `<tr class="${fast ? "fast" : ""}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
-            ${timeMode === "lap"
-              ? `<td title="Elapsed ${fmtDur(cum[i])}">${fmtDur(l.secs)}</td>`
-              : `<td title="Lap time ${fmtDur(l.secs)}">${fmtDur(cum[i])}</td>`}
+            <td>${fmtDur(timeMode === "lap" ? l.secs : cum[i])}</td>
             <td class="pace">${fmtPace(l.secs, l.km)}<span class="u">/km</span></td>
             <td>${l.hr ?? dash}</td>
             <td>${l.maxHr ?? dash}</td>

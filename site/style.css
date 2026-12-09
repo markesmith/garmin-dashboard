@@ -296,3 +296,9 @@ button.sync-chip:hover { color: var(--ink); }
 }
 .time-seg button { padding: 5px 12px; }
 .laps-foot .time-seg { flex: none; }
+
+/* desktop: fixed column widths so switching Cumulative/Lap time doesn't shift the columns */
+@media (min-width: 481px) {
+  .laps { table-layout: fixed; }
+  .laps th:first-child { width: 11%; }
+}
