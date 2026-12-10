@@ -155,7 +155,7 @@
 
   let currentRun = null;
 
-  // Weather from Garmin (a nearby station at the start time). Garmin gives °F and mph; kilom shows °C and km/h.
+  // Weather from Garmin (a nearby station at the start time). Garmin gives °F and knots; kilom shows °C and km/h.
   function showWeather(wx) {
     const ok = !!(wx && wx.temp != null);
     document.querySelectorAll("#run-stats .wx-cell").forEach((el) => (el.hidden = !ok));
@@ -164,7 +164,7 @@
     $("latest-temp").textContent = Math.round(((wx.temp - 32) * 5) / 9);
     const feels = wx.feels != null ? Math.round(((wx.feels - 32) * 5) / 9) : null;
     $("latest-temp-label").textContent = feels != null && feels !== Math.round(((wx.temp - 32) * 5) / 9) ? `Temp · feels ${feels}°` : "Temperature";
-    $("latest-wind").textContent = wx.wind != null ? Math.round(wx.wind * 1.609) : "—";
+    $("latest-wind").textContent = wx.wind != null ? Math.round(wx.wind * 1.852) : "—";   // Garmin gives knots
     const dir = $("latest-wind-dir");
     if (wx.deg != null && wx.wind) {
       // arrow points the way the wind is blowing (it comes FROM the compass direction shown)

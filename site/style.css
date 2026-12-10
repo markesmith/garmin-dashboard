@@ -308,6 +308,6 @@ button.sync-chip:hover { color: var(--ink); }
 .latest .stats4.with-wx { grid-template-columns: repeat(3, 1fr); }
 .stats4.with-wx .s-km { order: 1; } .stats4.with-wx .s-pace { order: 2; } .stats4.with-wx .s-temp { order: 3; }
 .stats4.with-wx .s-hr { order: 4; } .stats4.with-wx .s-time { order: 5; } .stats4.with-wx .s-wind { order: 6; }
-.wind-dir { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; font-size: 13px; font-weight: 600; color: var(--ink); vertical-align: 2px; }
+.wind-dir { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; font-weight: 600; color: var(--ink); white-space: nowrap; vertical-align: -2px; }
 .wind-dir svg { color: var(--accent); }
 @media (max-width: 480px) { .stats4.with-wx .big { font-size: 22px; } .stats4.with-wx .unit { font-size: 12px; } }
