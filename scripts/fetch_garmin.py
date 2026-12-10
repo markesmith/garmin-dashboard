@@ -33,6 +33,8 @@ PREVIOUS_DATA_URL = os.getenv("PREVIOUS_DATA_URL", "")     # the live data.json,
 RECENT_DAYS = 42                                          # each sync re-checks this many days (catches edits/deletes)
 FULL_REFRESH_DAYS = 7                                     # ...and re-downloads the whole history this often
 BACKFILL_PER_SYNC = int(os.getenv("BACKFILL_PER_SYNC", "15"))  # older runs given route + laps per sync (2 requests each)
+WEATHER_PER_SYNC = int(os.getenv("WEATHER_PER_SYNC", "40"))    # older runs given weather per sync (1 request each)
+INDOOR = ("treadmill", "indoor", "virtual")
 PRIVACY_TRIM_M = float(os.getenv("PRIVACY_TRIM_M", "200"))  # hide this many metres at start/end of each route (0 = off)
 MAX_MAP_POINTS = 500
 
@@ -275,11 +277,43 @@ def laps_for(g: Garmin, activity_id: int) -> list | None:
     return out or None
 
 
-def write_details(g: Garmin, run_id: int) -> None:
-    """Fetch route + laps for one run and save site/runs/<id>.json. Raises if Garmin errors, so it's retried later."""
+_logged_weather = False
+
+
+def weather_for(g: Garmin, run: dict) -> dict | None:
+    """Garmin's weather for a run (taken from a weather station near the start, at the start time).
+    Kept in Garmin's own units (temperature in °F, wind speed as Garmin gives it); kilom converts for display.
+    Indoor runs have none, so they're skipped without asking Garmin."""
+    global _logged_weather
+    if any(k in (run.get("type") or "") for k in INDOOR):
+        return None
+    try:
+        w = g.get_activity_weather(run["id"]) or {}
+    except Exception as e:  # noqa: BLE001
+        if "404" in str(e) or "NotFound" in type(e).__name__ or "204" in str(e):
+            return None
+        raise
+    if not _logged_weather and w:
+        _logged_weather = True
+        keep = {k: w.get(k) for k in ("issueDate", "temp", "apparentTemp", "windSpeed", "windGust", "windDirection",
+                                     "windDirectionCompassPoint", "relativeHumidity")}
+        log(f"  weather sample for {run['id']} ({run.get('start')}): {keep}")
+    if w.get("temp") is None:
+        return None
+    return {
+        "temp": w.get("temp"), "feels": w.get("apparentTemp"),
+        "wind": w.get("windSpeed"), "gust": w.get("windGust"),
+        "deg": w.get("windDirection"), "dir": (w.get("windDirectionCompassPoint") or "").upper() or None,
+        "desc": (w.get("weatherTypeDTO") or {}).get("desc"), "hum": w.get("relativeHumidity"),
+    }
+
+
+def write_details(g: Garmin, run: dict) -> None:
+    """Fetch route, laps and weather for one run and save site/runs/<id>.json. Raises if Garmin errors, so it's retried later."""
+    run_id = run["id"]
     RUNS_DIR.mkdir(exist_ok=True)
     route, series = route_and_series(g, run_id)
-    detail = {"v": DETAIL_VERSION, "route": route, "laps": laps_for(g, run_id), "s": series}
+    detail = {"v": DETAIL_VERSION, "route": route, "laps": laps_for(g, run_id), "s": series, "wx": weather_for(g, run)}
     (RUNS_DIR / f"{run_id}.json").write_text(json.dumps(detail, separators=(",", ":")))
 
 
@@ -368,12 +402,16 @@ def main() -> None:
 
     # Route + laps: every run from the recent window straight away, plus a few older ones per sync
     # (newest first) so the back catalogue fills in slowly without hammering Garmin.
-    def current(f: Path) -> bool:
+    have, no_wx = set(), set()           # runs with an up-to-date file; of those, runs not yet given weather
+    for f in (RUNS_DIR.glob("*.json") if RUNS_DIR.exists() else []):
         try:
-            return json.loads(f.read_text()).get("v", 1) >= DETAIL_VERSION
+            d = json.loads(f.read_text())
         except Exception:  # noqa: BLE001
-            return False
-    have = {int(f.stem) for f in RUNS_DIR.glob("*.json") if current(f)} if RUNS_DIR.exists() else set()
+            continue
+        if d.get("v", 1) >= DETAIL_VERSION:
+            have.add(int(f.stem))
+            if "wx" not in d:
+                no_wx.add(int(f.stem))
     recent_cut = (date.today() - timedelta(days=RECENT_DAYS)).isoformat()
     missing = [r for r in runs if r["id"] not in have]
     todo = [r for r in missing if (r["start"] or "") >= recent_cut]
@@ -381,15 +419,16 @@ def main() -> None:
     done = fails = 0
     for r in todo:
         try:
-            write_details(g, r["id"])
+            write_details(g, r)
             have.add(r["id"])
+            no_wx.discard(r["id"])
             done += 1
             fails = 0
         except Exception as e:  # noqa: BLE001
             if "404" in str(e) or "NotFound" in type(e).__name__:
                 # Garmin has nothing for this one - record that so it isn't retried forever.
                 RUNS_DIR.mkdir(exist_ok=True)
-                (RUNS_DIR / f"{r['id']}.json").write_text(json.dumps({"v": DETAIL_VERSION, "route": None, "laps": None, "s": None}))
+                (RUNS_DIR / f"{r['id']}.json").write_text(json.dumps({"v": DETAIL_VERSION, "route": None, "laps": None, "s": None, "wx": None}))
                 have.add(r["id"])
                 continue
             fails += 1
@@ -397,8 +436,30 @@ def main() -> None:
             if fails >= 3:
                 log("  Several failures in a row - stopping for this sync, will retry next time.")
                 break
-    remaining = len(runs) - len([r for r in runs if r["id"] in have])
-    log(f"Route/laps: fetched {done}; {remaining} runs still to backfill.")
+    # Weather for runs saved before kilom collected it: recent ones straight away, then a batch of older ones.
+    by_id = {r["id"]: r for r in runs}
+    wx_todo = [by_id[i] for i in no_wx if i in by_id]
+    wx_todo.sort(key=lambda r: r["start"] or "", reverse=True)
+    wx_todo = [r for r in wx_todo if (r["start"] or "") >= recent_cut] + \
+              [r for r in wx_todo if (r["start"] or "") < recent_cut][:WEATHER_PER_SYNC]
+    wx_done = fails = 0
+    for r in wx_todo:
+        f = RUNS_DIR / f"{r['id']}.json"
+        try:
+            d = json.loads(f.read_text())
+            d["wx"] = weather_for(g, r)
+            f.write_text(json.dumps(d, separators=(",", ":")))
+            no_wx.discard(r["id"])
+            wx_done += 1
+            fails = 0
+        except Exception as e:  # noqa: BLE001
+            fails += 1
+            log(f"  weather for {r['id']} failed ({type(e).__name__}).")
+            if fails >= 3:
+                break
+
+    remaining = len([r for r in runs if r["id"] not in have or r["id"] in no_wx])
+    log(f"Route/laps: fetched {done}; weather: fetched {wx_done}; {remaining} runs still to backfill.")
     if os.getenv("GITHUB_OUTPUT"):          # tells the workflow whether the heartbeat is still needed
         with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
             fh.write(f"backfill_remaining={remaining}\n")

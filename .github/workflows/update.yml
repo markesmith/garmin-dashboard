@@ -65,6 +65,7 @@ jobs:
           PREVIOUS_DATA_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data.json
           PRIVACY_TRIM_M: ${{ vars.PRIVACY_TRIM_M || '200' }}
           BACKFILL_PER_SYNC: ${{ vars.BACKFILL_PER_SYNC || '15' }}
+          WEATHER_PER_SYNC: ${{ vars.WEATHER_PER_SYNC || '40' }}
         run: python scripts/fetch_garmin.py
 
       - name: Save refreshed tokens and new run details
