@@ -351,15 +351,15 @@
   try { autoSplit = +localStorage.getItem("auto-split") || 1000; } catch (_) {}
   const SPLITS = [[400, "400 m"], [500, "0.5 km"], [1000, "1 km"], [1609.34, "1 mi"], [2000, "2 km"], [5000, "5 km"]];
 
-  function decodeSeries(sr, scale = 1) {
+  function decodeSeries(sr, scale = 1, tscale = 1) {
     const n = sr.d.length, D = new Array(n), T = new Array(n);
     let d = 0, t = 0;
-    for (let i = 0; i < n; i++) { d += sr.d[i]; t += sr.t[i]; D[i] = d * scale; T[i] = t; }
+    for (let i = 0; i < n; i++) { d += sr.d[i]; t += sr.t[i]; D[i] = d * scale; T[i] = t * tscale; }
     return { D, T, H: sr.hr || null, E: sr.e || null };
   }
 
-  function autoLaps(sr, split, scale = 1) {
-    const { D, T, H, E } = decodeSeries(sr, scale);
+  function autoLaps(sr, split, scale = 1, tscale = 1) {
+    const { D, T, H, E } = decodeSeries(sr, scale, tscale);
     const total = D[D.length - 1];
     const at = (x, arr) => {                       // value of arr at distance x (linear interpolation)
       let lo = 0, hi = D.length - 1;
@@ -385,7 +385,8 @@
     }
     const laps = [];
     for (let k = 0, a = 0; a < total - 10; k++, a = k * split) {
-      const b = Math.min(a + split, total);
+      let b = Math.min(a + split, total);
+      if (total - b < 10) b = total;                     // fold a final scrap (<10 m, often standing still) into this lap
       const secs = at(b, T) - at(a, T);
       let hrSum = 0, hrT = 0, maxHr = null, minE = null, maxE = null, gain = 0, loss = 0;
       if (E) for (const v of [at(a, E), at(b, E)]) if (v != null) { minE = Math.min(minE ?? v, v); maxE = Math.max(maxE ?? v, v); }
@@ -409,7 +410,7 @@
 
   // partialLast: Auto Laps' leftover final split when it's under 200 m, too short to compare fairly.
   // Every watch lap counts, however short — interval reps are often the fastest laps.
-  function lapsTable(laps, partialLast = false) {
+  function lapsTable(laps, partialLast = false, run = null) {
     const paces = laps.map((l) => (l.km > 0.02 && l.secs > 0 ? l.secs / l.km : null));
     const proper = (i) => !(partialLast && i === laps.length - 1);
     const full = paces.filter((p, i) => p && proper(i));
@@ -440,19 +441,22 @@
             ${anyEle ? `<td>${m(l.gain)}</td><td>${m(l.loss)}</td>` : ""}
           </tr>`;
         }).join("")}</tbody>
-        ${laps.length > 1 ? avgRow(laps, anyEle, m, dash) : ""}
+        ${laps.length > 1 ? avgRow(laps, anyEle, m, dash, run) : ""}
       </table></div>`;
   }
 
-  // Summary row: total distance and time; pace and avg HR across the whole run (weighted by time,
-  // as Garmin does); the highest HR of any lap; total ascent and descent.
-  function avgRow(laps, anyEle, m, dash) {
-    const totKm = laps.reduce((a, l) => a + l.km, 0);
-    const totS = laps.reduce((a, l) => a + l.secs, 0);
+  // Summary row: the run's own Garmin totals (the same figures as the run card) for distance, time,
+  // pace, avg HR and max HR; lap figures are only used if the run lacks them. Ascent/descent are lap totals.
+  function avgRow(laps, anyEle, m, dash, run) {
+    const lapKm = laps.reduce((a, l) => a + l.km, 0);
+    const lapS = laps.reduce((a, l) => a + l.secs, 0);
+    const totKm = run && run.km ? run.km : lapKm;
+    const totS = run && run.secs ? run.secs : lapS;
     const hrL = laps.filter((l) => l.hr != null && l.secs > 0);
     const hrT = hrL.reduce((a, l) => a + l.secs, 0);
-    const hr = hrT ? Math.round(hrL.reduce((a, l) => a + l.hr * l.secs, 0) / hrT) : null;
+    const hr = run && run.hr ? run.hr : hrT ? Math.round(hrL.reduce((a, l) => a + l.hr * l.secs, 0) / hrT) : null;
     const maxes = laps.map((l) => l.maxHr).filter((v) => v != null);
+    const maxHr = run && run.maxHr ? run.maxHr : maxes.length ? Math.max(...maxes) : null;
     const sum = (k) => { const v = laps.map((l) => l[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0)) : null; };
     return `<tfoot><tr>
       <td>Summary</td>
@@ -460,7 +464,7 @@
       <td>${fmtDur(totS)}</td>
       <td class="pace">${fmtPace(totS, totKm)}<span class="u">/km</span></td>
       <td>${hr ?? dash}</td>
-      <td>${maxes.length ? Math.max(...maxes) : dash}</td>
+      <td>${maxHr ?? dash}</td>
       ${anyEle ? `<td>${m(sum("gain"))}</td><td>${m(sum("loss"))}</td>` : ""}
     </tr></tfoot>`;
   }
@@ -484,7 +488,7 @@
 
     if (mode === "watch") {
       if (!watch.length) { body.innerHTML = `<div class="laps-note">No lap data for this run.</div>`; return; }
-      body.innerHTML = lapsTable(watch) + `
+      body.innerHTML = lapsTable(watch, false, run) + `
         <div class="laps-foot">
           ${series ? `<button class="pill" id="auto-laps-btn">Auto Laps</button>` : ""}
           ${timeToggle(watch.length)}
@@ -498,7 +502,10 @@
       return;
     }
 
-    const laps = autoLaps(series, autoSplit, scale);
+    // Saved timings are whole seconds and can end a second or two short of Garmin's total: stretch them to match.
+    const seriesS = series.t.reduce((a, v) => a + v, 0);
+    const tscale = run.secs && seriesS && Math.abs(run.secs / seriesS - 1) < 0.02 ? run.secs / seriesS : 1;
+    const laps = autoLaps(series, autoSplit, scale, tscale);
     // The leftover at the end counts like any lap, unless it's a scrap under 200 m (too short for a reliable pace).
     const partialLast = laps.length > 1 && laps[laps.length - 1].km < 0.2;
     const label = (SPLITS.find(([v]) => Math.abs(v - autoSplit) < 1) || [0, `${autoSplit / 1000} km`])[1];
@@ -507,7 +514,7 @@
       <div class="seg split-seg" role="tablist" aria-label="Split distance">
         ${SPLITS.map(([v, l]) => `<button data-v="${v}" class="${Math.abs(v - autoSplit) < 1 ? "on" : ""}">${l}</button>`).join("")}
       </div>
-      ${lapsTable(laps, partialLast)}
+      ${lapsTable(laps, partialLast, run)}
       <div class="laps-foot">
         ${watch.length ? `<button class="link" id="watch-laps-btn">← Watch laps (${watch.length})</button>` : ""}
         ${timeToggle(laps.length)}
