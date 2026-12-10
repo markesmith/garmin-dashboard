@@ -651,7 +651,15 @@
     wrap.scrollLeft = wrap.scrollWidth;   // newest on the right, in view
 
     const bars = $("bars");
-    const detail = (b) => `<b>${b.title}</b>${b.current ? " (so far)" : ""} · <b>${b.km.toFixed(1)} km</b> · ${b.n} run${b.n === 1 ? "" : "s"}${b.n ? ` · ${fmtPace(b.secs, b.km)} /km` : ""}`;
+    // Months and years also show km per week: the period's total over its length in weeks
+    // (for the current period, only the days so far, including today).
+    const perWeek = (b) => {
+      if (mode === "week") return "";
+      const end = b.current ? addDays(startOfDay(today), 1) : b.to;
+      const weeks = (end - b.from) / (7 * 86400000);
+      return weeks > 0 ? ` · ${(b.km / weeks).toFixed(1)} km/week` : "";
+    };
+    const detail = (b) => `<b>${b.title}</b>${b.current ? " (so far)" : ""} · <b>${b.km.toFixed(1)} km</b> · ${b.n} run${b.n === 1 ? "" : "s"}${perWeek(b)}${b.n ? ` · ${fmtPace(b.secs, b.km)} /km` : ""}`;
     const hint = `<span class="hint">${matchMedia("(hover: hover)").matches ? "Click" : "Tap"} a bar to list its runs</span>`;
     const paint = (i, preview) => {
       const b = bs[i ?? bs.length - 1];
