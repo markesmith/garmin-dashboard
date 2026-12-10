@@ -155,6 +155,24 @@
 
   let currentRun = null;
 
+  // Weather from Garmin (a nearby station at the start time). Garmin gives °F and mph; kilom shows °C and km/h.
+  function showWeather(wx) {
+    const ok = !!(wx && wx.temp != null);
+    document.querySelectorAll("#run-stats .wx-cell").forEach((el) => (el.hidden = !ok));
+    $("run-stats").classList.toggle("with-wx", ok);
+    if (!ok) return;
+    $("latest-temp").textContent = Math.round(((wx.temp - 32) * 5) / 9);
+    const feels = wx.feels != null ? Math.round(((wx.feels - 32) * 5) / 9) : null;
+    $("latest-temp-label").textContent = feels != null && feels !== Math.round(((wx.temp - 32) * 5) / 9) ? `Temp · feels ${feels}°` : "Temperature";
+    $("latest-wind").textContent = wx.wind != null ? Math.round(wx.wind * 1.609) : "—";
+    const dir = $("latest-wind-dir");
+    if (wx.deg != null && wx.wind) {
+      // arrow points the way the wind is blowing (it comes FROM the compass direction shown)
+      dir.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" style="transform:rotate(${(wx.deg + 180) % 360}deg)" aria-hidden="true"><path d="M12 3v16M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="rotate(180 12 12)"/></svg>${wx.dir || ""}`;
+      dir.title = `From the ${wx.dir || wx.deg + "°"}`;
+    } else dir.textContent = wx.wind === 0 ? "calm" : "";
+  }
+
   // Runs without a route hide the map card; the run card then spans the row.
   function setMapShown(on) {
     const card = document.querySelector(".map-card");
@@ -175,6 +193,7 @@
     $("latest-pace").textContent = fmtPace(run.secs, run.km);
     $("latest-hr").textContent = run.hr ?? "—";
     $("latest-time").textContent = fmtDur(run.secs);
+    showWeather(null);                         // filled in once the run's details load
     $("back-latest").hidden = isLatest;
     document.querySelectorAll(".recent li").forEach((li) => li.classList.toggle("sel", +li.dataset.id === run.id && !isLatest));
 
@@ -187,6 +206,7 @@
 
     const detail = await loadDetail(run);
     if (currentRun !== run) return;            // another run was picked meanwhile
+    showWeather(detail && detail.wx);
     $("laps-btn").disabled = !detail || !detail.laps;
     if (lapsOpen()) renderLaps(detail, run);
 

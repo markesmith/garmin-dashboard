@@ -57,11 +57,13 @@
         </form>
         <div id="rename-msg" class="rename-msg" hidden></div>
         <div class="muted" id="latest-date"></div>
-        <div class="stats4">
-          <div><span class="big" id="latest-km">—</span><span class="unit">km</span><label>Distance</label></div>
-          <div><span class="big" id="latest-pace">—</span><span class="unit">/km</span><label>Avg pace</label></div>
-          <div><span class="big" id="latest-hr">—</span><span class="unit">bpm</span><label>Avg HR</label></div>
-          <div><span class="big" id="latest-time">—</span><label>Time</label></div>
+        <div class="stats4" id="run-stats">
+          <div class="s-km"><span class="big" id="latest-km">—</span><span class="unit">km</span><label>Distance</label></div>
+          <div class="s-pace"><span class="big" id="latest-pace">—</span><span class="unit">/km</span><label>Avg pace</label></div>
+          <div class="s-hr"><span class="big" id="latest-hr">—</span><span class="unit">bpm</span><label>Avg HR</label></div>
+          <div class="s-time"><span class="big" id="latest-time">—</span><label>Time</label></div>
+          <div class="s-temp wx-cell" hidden><span class="big" id="latest-temp">—</span><span class="unit">°C</span><label id="latest-temp-label">Temperature</label></div>
+          <div class="s-wind wx-cell" hidden><span class="big" id="latest-wind">—</span><span class="unit">km/h</span><span class="wind-dir" id="latest-wind-dir"></span><label>Wind</label></div>
         </div>
         <div class="run-actions">
           <button id="laps-btn" class="pill" aria-expanded="false" aria-controls="laps-card">Laps</button>
