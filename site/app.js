@@ -659,11 +659,12 @@
       const weeks = (end - b.from) / (7 * 86400000);
       return weeks > 0 ? ` · ${(b.km / weeks).toFixed(1)} km/week` : "";
     };
-    const detail = (b) => `<b>${b.title}</b>${b.current ? " (so far)" : ""} · <b>${b.km.toFixed(1)} km</b> · ${b.n} run${b.n === 1 ? "" : "s"}${perWeek(b)}${b.n ? ` · ${fmtPace(b.secs, b.km)} /km` : ""}`;
-    const hint = `<span class="hint">${matchMedia("(hover: hover)").matches ? "Click" : "Tap"} a bar to list its runs</span>`;
+    // Two fixed lines so nothing wraps unpredictably: period and runs, then distance, weekly average and pace.
+    const detail = (b) => `<div><b>${b.title}</b> · ${b.n} run${b.n === 1 ? "" : "s"}</div>`
+      + `<div><b>${b.km.toFixed(1)} km</b>${perWeek(b)}${b.n ? ` · ${fmtPace(b.secs, b.km)} /km` : ""}</div>`;
     const paint = (i, preview) => {
       const b = bs[i ?? bs.length - 1];
-      $("vol-detail").innerHTML = detail(b) + (volSel == null && !preview ? hint : "");
+      $("vol-detail").innerHTML = detail(b);
       const hl = preview ?? volSel;
       bars.classList.toggle("sel", hl != null);
       bars.querySelectorAll(".bar").forEach((el, j) => {

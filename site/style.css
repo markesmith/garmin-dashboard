@@ -311,3 +311,7 @@ button.sync-chip:hover { color: var(--ink); }
 .wind-dir { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; font-weight: 600; color: var(--ink); white-space: nowrap; vertical-align: -2px; }
 .wind-dir svg { color: var(--accent); }
 @media (max-width: 480px) { .stats4.with-wx .big { font-size: 22px; } .stats4.with-wx .unit { font-size: 12px; } }
+
+/* volume summary: always two lines */
+.vol-detail { min-height: 40px !important; line-height: 20px; }
+.vol-detail > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
