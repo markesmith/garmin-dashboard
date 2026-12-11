@@ -315,3 +315,10 @@ button.sync-chip:hover { color: var(--ink); }
 /* volume summary: always two lines */
 .vol-detail { min-height: 40px !important; line-height: 20px; }
 .vol-detail > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* This week: days with a run are tappable; the day being viewed is highlighted */
+.day.has-run { cursor: pointer; border-radius: 6px; }
+.day.has-run:hover .b, .day.has-run:focus-visible .b { filter: brightness(1.15); }
+.day.picked { color: var(--accent); font-weight: 650; }
+.day.picked .v { color: var(--accent); }
+.days:has(.day.picked) .day:not(.picked) .b:not(.zero) { opacity: .45; }

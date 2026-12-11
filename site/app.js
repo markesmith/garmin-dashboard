@@ -195,6 +195,7 @@
     $("latest-time").textContent = fmtDur(run.secs);
     showWeather(null);                         // filled in once the run's details load
     $("back-latest").hidden = isLatest;
+    markWeekDay();
     document.querySelectorAll(".recent li").forEach((li) => li.classList.toggle("sel", +li.dataset.id === run.id && !isLatest));
 
     if (routeLayer) { routeLayer.remove(); routeLayer = null; }
@@ -553,11 +554,40 @@
     const max = Math.max(...perDay, 1);
     const todayIdx = (today.getDay() + 6) % 7;
     $("week-days").innerHTML = perDay.map((km, i) => `
-      <div class="day${i === todayIdx ? " today" : ""}">
+      <div class="day${i === todayIdx ? " today" : ""}${km ? " has-run" : ""}" data-i="${i}"${km ? ` role="button" tabindex="0" aria-label="${DAYS[i]} ${dm(addDays(mon, i))}: ${km.toFixed(1)} km"` : ""}>
         <span class="v">${km ? km.toFixed(1) : ""}</span>
         <div class="col"><div class="b${km ? "" : " zero"}" style="height:${(km / max) * 100}%"></div></div>
         ${DAYS[i].slice(0, 1)}
       </div>`).join("");
+
+    // Tap a day: show its run at the top; if there were several, also list them in the runs card.
+    const pick = (i) => {
+      const d = addDays(mon, i);
+      const runs = inRange(week, d, addDays(d, 1));
+      if (!runs.length) return;
+      clearSearchBox(); clearBarSel();
+      if (runs.length > 1) {
+        const tot = runs.reduce((a, r) => a + r.km, 0);
+        renderList(runs, `${DAYS[i]} ${dm(d)}`, `${runs.length} runs · ${tot.toFixed(1)} km`, true);
+      } else renderRecent(new Date());            // one run: no need for a day list, keep the usual recent list
+      showRun(runs[0], runs[0] === RUNS[0]);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    $("week-days").querySelectorAll(".day.has-run").forEach((el) => {
+      el.addEventListener("click", () => pick(+el.dataset.i));
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(+el.dataset.i); } });
+    });
+    markWeekDay();
+  }
+
+  // Highlight the day in the This week strip that holds the run being viewed (not for the default latest run).
+  function markWeekDay() {
+    const strip = $("week-days");
+    if (!strip || !currentRun) return;
+    const mon = mondayOf(new Date());
+    const idx = currentRun !== RUNS[0] && currentRun.date >= mon && currentRun.date < addDays(mon, 7)
+      ? (currentRun.date.getDay() + 6) % 7 : -1;
+    strip.querySelectorAll(".day").forEach((el) => el.classList.toggle("picked", +el.dataset.i === idx));
   }
 
   // ---------- averages ----------
