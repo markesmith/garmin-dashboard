@@ -73,7 +73,7 @@
   const loadDetail = (run) => {
     if (!run.d) return Promise.resolve(null);
     if (!detailCache.has(run.id)) {
-      detailCache.set(run.id, fetch(`runs/${run.id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+      detailCache.set(run.id, fetch(`runs/${run.fileId || run.id}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
     }
     return detailCache.get(run.id);
   };
@@ -261,6 +261,7 @@
 
   function openRename() {
     renameMsg("");
+    if (currentRun && currentRun.demo) { renameMsg("Demo runs can't be renamed."); return; }
     if (!repoInfo()) { renameMsg("Renaming works on your GitHub Pages address.", true); return; }
     $("rename-btn").hidden = true;
     if (!LS.get("gh-token")) {
@@ -866,7 +867,7 @@
   }
 
   async function startSync(manual) {
-    if (syncing || !repoInfo() || !LS.get("gh-token")) return;
+    if (syncing || DEMO || !repoInfo() || !LS.get("gh-token")) return;
     if (!manual && Date.now() - (+LS.get("last-sync-request") || 0) < 5 * 60000) return;  // don't pile up runs
     syncing = true; renderFooter();
     LS.set("last-sync-request", String(Date.now()));
@@ -880,6 +881,24 @@
       else { syncing = false; renderFooter(); }
     };
     setTimeout(poll, 35000);                             // a sync takes ~40-60 s end to end
+  }
+
+  // ---------- demo mode (?demo): two pretend runs today, in this browser only ----------
+  // Copies of two recent outdoor runs (so they have maps and laps), dated today. Nothing is saved
+  // or sent anywhere; renaming is switched off for them; remove ?demo from the address to go back.
+  const DEMO = new URLSearchParams(location.search).has("demo");
+  function addDemoRuns() {
+    if (!DEMO) return;
+    const src = RUNS.filter((r) => r.d && !/treadmill|indoor|virtual/.test(r.type || "")).slice(0, 2);
+    if (src.length < 2) return;
+    const t = new Date(), ymd = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    const mk = (r, n, hhmm) => ({ ...r, id: -n, fileId: r.id, demo: true, name: `Demo run ${n}`, start: `${ymd} ${hhmm}:00`, date: parseLocal(`${ymd} ${hhmm}:00`) });
+    RUNS.push(mk(src[0], 1, "07:15"), mk(src[1], 2, "17:40"));
+    RUNS.sort((a, b) => b.date - a.date);
+    const bar = document.createElement("div");
+    bar.className = "demo-bar";
+    bar.innerHTML = `Demo mode: two pretend runs added for today, in this browser only. <a href="${location.pathname}">Exit demo</a>`;
+    document.querySelector("main").prepend(bar);
   }
 
   // ---------- boot ----------
@@ -901,6 +920,7 @@
     }
     RUNS = (data.runs || []).filter((r) => r.start).map((r) => ({ ...r, date: parseLocal(r.start) }))
       .sort((a, b) => b.date - a.date);
+    addDemoRuns();
     const today = new Date();
     applyPendingRenames();
 

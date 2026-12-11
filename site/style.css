@@ -322,3 +322,6 @@ button.sync-chip:hover { color: var(--ink); }
 .day.picked { color: var(--accent); font-weight: 650; }
 .day.picked .v { color: var(--accent); }
 .days:has(.day.picked) .day:not(.picked) .b:not(.zero) { opacity: .45; }
+
+.demo-bar { background: var(--accent-soft); color: var(--ink); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+.demo-bar a { color: var(--accent); font-weight: 600; margin-left: 4px; }
