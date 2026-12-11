@@ -155,6 +155,21 @@
 
   let currentRun = null;
 
+  // "1/2" next to the run name when the run's day had more than one run (counted in time order).
+  const sameDay = (run) => {
+    const d0 = startOfDay(run.date), d1 = addDays(d0, 1);
+    return RUNS.filter((r) => r.date >= d0 && r.date < d1).sort((a, b) => a.date - b.date);
+  };
+  function showDayPos(run) {
+    const day = sameDay(run), el = $("day-pos");
+    el.hidden = day.length < 2;
+    if (day.length < 2) return;
+    const i = day.indexOf(run);
+    el.textContent = `${i + 1}/${day.length}`;
+    el.title = `Run ${i + 1} of ${day.length} that day · tap for the next`;
+    el.onclick = () => { const next = day[(i + 1) % day.length]; showRun(next, next === RUNS[0]); };
+  }
+
   // Weather from Garmin (a nearby station at the start time). Garmin gives °F and knots; kilom shows °C and km/h.
   function showWeather(wx) {
     const ok = !!(wx && wx.temp != null);
@@ -188,6 +203,7 @@
     selectedId = run.id;
     $("latest-label").textContent = isLatest ? "Latest run" : "Selected run";
     $("latest-name").textContent = run.name;
+    showDayPos(run);
     $("latest-date").textContent = fmtDate(run.date, run.date.getFullYear() !== new Date().getFullYear());
     $("latest-km").textContent = fmtKm(run.km, 2);
     $("latest-pace").textContent = fmtPace(run.secs, run.km);
@@ -552,12 +568,13 @@
       const d = addDays(mon, i);
       return inRange(week, d, addDays(d, 1)).reduce((a, r) => a + r.km, 0);
     });
+    const perDayN = DAYS.map((_, i) => { const d = addDays(mon, i); return inRange(week, d, addDays(d, 1)).length; });
     const max = Math.max(...perDay, 1);
     const todayIdx = (today.getDay() + 6) % 7;
     $("week-days").innerHTML = perDay.map((km, i) => `
       <div class="day${i === todayIdx ? " today" : ""}${km ? " has-run" : ""}" data-i="${i}"${km ? ` role="button" tabindex="0" aria-label="${DAYS[i]} ${dm(addDays(mon, i))}: ${km.toFixed(1)} km"` : ""}>
         <span class="v">${km ? km.toFixed(1) : ""}</span>
-        <div class="col"><div class="b${km ? "" : " zero"}" style="height:${(km / max) * 100}%"></div></div>
+        <div class="col"><div class="b${km ? "" : " zero"}${perDayN[i] > 1 ? " multi" : ""}" style="height:${(km / max) * 100}%">${perDayN[i] > 1 ? `<span class="n" title="${perDayN[i]} runs">${perDayN[i]}</span>` : ""}</div></div>
         ${DAYS[i].slice(0, 1)}
       </div>`).join("");
 

@@ -325,3 +325,13 @@ button.sync-chip:hover { color: var(--ink); }
 
 .demo-bar { background: var(--accent-soft); color: var(--ink); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
 .demo-bar a { color: var(--accent); font-weight: 600; margin-left: 4px; }
+
+/* multiple runs in a day */
+.day .b { position: relative; display: flex; align-items: flex-end; justify-content: center; }
+.day .b.multi { min-height: 16px; }
+.day .b .n { font-size: 10px; font-weight: 700; line-height: 1; color: #fff; padding-bottom: 3px; }
+.day-pos {
+  flex: none; font: inherit; font-size: 12px; font-weight: 650; color: var(--accent);
+  background: var(--accent-soft); border: 0; border-radius: 999px; padding: 3px 8px; cursor: pointer;
+}
+.day-pos[hidden] { display: none !important; }
