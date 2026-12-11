@@ -335,3 +335,8 @@ button.sync-chip:hover { color: var(--ink); }
   background: var(--accent-soft); border: 0; border-radius: 999px; padding: 3px 8px; cursor: pointer;
 }
 .day-pos[hidden] { display: none !important; }
+
+/* Averages: columns sized to their content and spread across the card, so labels stay on one line */
+.stats3 { grid-template-columns: repeat(3, auto); justify-content: space-between; }
+.stats3 label { white-space: nowrap; }
+#avg-total { margin-top: 12px; }
