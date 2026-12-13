@@ -82,36 +82,18 @@
       <div id="laps-body"></div>
     </section>
 
-    <div class="grid2">
-      <!-- This week -->
-      <section class="card">
+    <!-- This week (full width; on desktop the summary sits left of the day bars) -->
+    <section class="card week-card">
+      <div class="week-sum">
         <div class="card-head">
           <h3>This week</h3>
           <span class="muted" id="week-range"></span>
         </div>
         <div class="hero"><span id="week-km">0</span><span class="unit">km</span></div>
         <div class="muted" id="week-sub"></div>
-        <div class="days" id="week-days"></div>
-      </section>
-
-      <!-- Averages -->
-      <section class="card">
-        <div class="card-head">
-          <h3>Averages</h3>
-          <div class="seg" role="tablist" data-target="avg">
-            <button data-v="week" class="on">Week</button>
-            <button data-v="month">Month</button>
-          </div>
-        </div>
-        <div class="muted" id="avg-range"></div>
-        <div class="stats3">
-          <div><span class="big" id="avg-km">—</span><span class="unit">km</span><label>Avg distance / run</label></div>
-          <div><span class="big" id="avg-pace">—</span><span class="unit">/km</span><label>Avg pace</label></div>
-          <div><span class="big" id="avg-hr">—</span><span class="unit">bpm</span><label>Avg HR</label></div>
-        </div>
-        <div class="muted small" id="avg-total"></div>
-      </section>
-    </div>
+      </div>
+      <div class="days" id="week-days"></div>
+    </section>
 
     <!-- Volume chart -->
     <section class="card">

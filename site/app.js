@@ -608,24 +608,6 @@
     strip.querySelectorAll(".day").forEach((el) => el.classList.toggle("picked", +el.dataset.i === idx));
   }
 
-  // ---------- averages ----------
-  function renderAverages(mode, today) {
-    let from, to, label;
-    if (mode === "week") {
-      from = mondayOf(today); to = addDays(from, 7);
-      label = `This week · ${dm(from)} – ${dm(addDays(from, 6))}`;
-    } else {
-      from = new Date(today.getFullYear(), today.getMonth(), 1); to = addMonths(from, 1);
-      label = `This month · ${MONTHS[from.getMonth()]} ${from.getFullYear()}`;
-    }
-    const s = summarise(inRange(RUNS, from, to));
-    $("avg-range").textContent = label;
-    $("avg-km").textContent = s.n ? fmtKm(s.km / s.n, 1) : "—";
-    $("avg-pace").textContent = fmtPace(s.secs, s.km);
-    $("avg-hr").textContent = s.hr ? Math.round(s.hr) : "—";
-    $("avg-total").textContent = s.n ? `${s.n} run${s.n === 1 ? "" : "s"} · ${fmtKm(s.km)} km total` : "No runs yet this " + mode;
-  }
-
   // ---------- volume chart ----------
   const isoWeek = (d) => {
     const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -699,17 +681,24 @@
     wrap.scrollLeft = wrap.scrollWidth;   // newest on the right, in view
 
     const bars = $("bars");
-    // Months and years also show km per week: the period's total over its length in weeks
-    // (for the current period, only the days so far, including today).
-    const perWeek = (b) => {
-      if (mode === "week") return "";
-      const end = b.current ? addDays(startOfDay(today), 1) : b.to;
-      const weeks = (end - b.from) / (7 * 86400000);
-      return weeks > 0 ? ` · ${(b.km / weeks).toFixed(1)} km/week` : "";
+    // The selected period (the current one by default): period and runs, then a small grid of stats
+    // that replaces the old Averages card — totals and averages for any bar you pick.
+    const detail = (b) => {
+      const cell = (v, unit, label) => `<div><span class="mid">${v}</span>${unit ? `<span class="unit">${unit}</span>` : ""}<label>${label}</label></div>`;
+      const weeks = (() => {
+        if (mode === "week") return null;
+        const end = b.current ? addDays(startOfDay(today), 1) : b.to;
+        return (end - b.from) / (7 * 86400000);
+      })();
+      return `<div class="vol-title"><b>${b.title}</b> · ${b.n} run${b.n === 1 ? "" : "s"}</div>
+        <div class="vol-stats">
+          ${cell(b.km.toFixed(1), "km", "Distance")}
+          ${mode === "week" ? cell(b.n ? fmtDur(b.secs) : "—", "", "Time") : cell(weeks > 0 ? (b.km / weeks).toFixed(1) : "—", "km", "Per week")}
+          ${cell(b.n ? (b.km / b.n).toFixed(1) : "—", "km", "Avg / run")}
+          ${cell(b.n ? fmtPace(b.secs, b.km) : "—", "/km", "Avg pace")}
+          ${cell(b.hr ? Math.round(b.hr) : "—", "bpm", "Avg HR")}
+        </div>`;
     };
-    // Two fixed lines so nothing wraps unpredictably: period and runs, then distance, weekly average and pace.
-    const detail = (b) => `<div><b>${b.title}</b> · ${b.n} run${b.n === 1 ? "" : "s"}</div>`
-      + `<div><b>${b.km.toFixed(1)} km</b>${perWeek(b)}${b.n ? ` · ${fmtPace(b.secs, b.km)} /km` : ""}</div>`;
     const paint = (i, preview) => {
       const b = bs[i ?? bs.length - 1];
       $("vol-detail").innerHTML = detail(b);
@@ -975,8 +964,6 @@
     $("rename-input").addEventListener("keydown", (e) => { if (e.key === "Escape") { closeRename(); renameMsg(""); } });
 
     renderWeek(today);
-    const avgMode = wireSeg("avg", (v) => renderAverages(v, today));
-    renderAverages(avgMode(), today);
     const volMode = wireSeg("vol", (v) => renderVolume(v, today));
     renderVolume(volMode(), today);
     renderRecent(today);
