@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>kilom</title>
   <meta name="description" content="Stripped back running log for metric runners">
-  <meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#141414" id="theme-color">
+  <script>
+    /* apply saved appearance + colour before the page draws, so there's no flash */
+    (function () {
+      var m = "auto", a = "orange";
+      try { m = localStorage.getItem("pref-mode") || "auto"; a = localStorage.getItem("pref-accent") || "orange"; } catch (e) {}
+      var dark = m === "dark" || (m === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+      if (dark) document.documentElement.classList.add("dark");
+      if (a !== "orange") document.documentElement.setAttribute("data-accent", a);
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="kilom">
@@ -23,7 +32,30 @@
     <header class="top">
       <h1>kilom</h1>
       <span id="updated" class="muted"></span>
+      <button id="menu-btn" class="menu-btn" aria-label="Settings" aria-expanded="false" aria-controls="menu">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
       <span class="tagline">Stripped back running log for metric runners</span>
+      <div id="menu" class="menu" hidden role="dialog" aria-label="Settings">
+        <div class="menu-sec">
+          <h4>Appearance</h4>
+          <div class="seg" id="pref-mode">
+            <button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button>
+          </div>
+        </div>
+        <div class="menu-sec">
+          <h4>Colour</h4>
+          <div class="swatches" id="pref-accent">
+            <button class="swatch" data-v="orange" style="--sw:#fc4c02" aria-label="Orange"></button>
+            <button class="swatch" data-v="blue" style="--sw:#1f6fe5" aria-label="Blue"></button>
+            <button class="swatch" data-v="green" style="--sw:#12924f" aria-label="Green"></button>
+            <button class="swatch" data-v="purple" style="--sw:#7a4ae0" aria-label="Purple"></button>
+            <button class="swatch" data-v="pink" style="--sw:#d6336c" aria-label="Pink"></button>
+            <button class="swatch" data-v="teal" style="--sw:#0f8f8a" aria-label="Teal"></button>
+          </div>
+        </div>
+        <div class="menu-note">Saved on this device.</div>
+      </div>
     </header>
 
     <!-- Latest run: map + stats, same columns as the cards below -->

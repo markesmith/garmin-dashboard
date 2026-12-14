@@ -907,6 +907,33 @@
     document.querySelector("main").prepend(bar);
   }
 
+  // ---------- settings: appearance (auto/light/dark) and colour theme ----------
+  const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+  const pref = (k, d) => LS.get(k) || d;
+  function applyPrefs() {
+    const mode = pref("pref-mode", "auto"), accent = pref("pref-accent", "orange");
+    const root = document.documentElement;
+    root.classList.toggle("dark", mode === "dark" || (mode === "auto" && darkMQ.matches));
+    if (accent === "orange") root.removeAttribute("data-accent"); else root.setAttribute("data-accent", accent);
+    const css = getComputedStyle(root);
+    const tc = $("theme-color"); if (tc) tc.setAttribute("content", css.getPropertyValue("--bg").trim());
+    if (routeLayer) routeLayer.setStyle({ color: css.getPropertyValue("--accent").trim() });
+    document.querySelectorAll("#pref-mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === mode));
+    document.querySelectorAll("#pref-accent .swatch").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === accent));
+  }
+  function wireMenu() {
+    const btn = $("menu-btn"), menu = $("menu");
+    const open = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", on); };
+    btn.addEventListener("click", (e) => { e.stopPropagation(); open(menu.hidden); });
+    document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) open(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { open(false); btn.focus(); } });
+    $("pref-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { LS.set("pref-mode", b.dataset.v); applyPrefs(); } });
+    $("pref-accent").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { LS.set("pref-accent", b.dataset.v); applyPrefs(); } });
+    darkMQ.addEventListener("change", applyPrefs);
+    applyPrefs();
+  }
+  wireMenu();
+
   // ---------- boot ----------
   async function boot() {
     let data;

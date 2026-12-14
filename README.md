@@ -12,6 +12,14 @@ A clean, phone-friendly page that shows only the running numbers that matter, pu
 - **Laps**: split time, pace, average and max HR, and min and max elevation for each lap of the selected run.
 - **Auto Laps**: for runs recorded with auto-lap off, splits the run every 400 m, 0.5 km, 1 km, 1 mile, 2 km or 5 km. Pace, HR and elevation are worked out for each split.
 
+## Settings
+
+Tap **☰** at the top right to choose:
+- **Appearance**: Auto (follows your phone or computer), Light or Dark.
+- **Colour**: orange, blue, green, purple, pink or teal for the bars, highlights, buttons and map route.
+
+Settings are saved on each device.
+
 ## How it works
 
 A GitHub Action runs every 30 minutes (05:00–22:30 UTC). It logs in to Garmin with a saved token, downloads your runs and publishes the page to GitHub Pages. Your Garmin password is never stored on GitHub.
