@@ -312,81 +312,30 @@
     openRename();
   }
 
-  // Sends a rename to GitHub (which renames the activity in Garmin) and updates the name everywhere on screen.
-  // Returns null on success, or a message to show.
-  async function sendRename(run, name) {
-    let res;
-    try {
-      res = await gh("/actions/workflows/update.yml/dispatches", {
-        method: "POST",
-        body: JSON.stringify({ ref: "main", inputs: { rename_id: String(run.id), rename_name: name } }),
-      });
-    } catch (_) { return "Couldn't reach GitHub. Check your connection and try again."; }
-    if (res.status === 401 || res.status === 403) return "GitHub refused the token (it may have expired). Use Forget token in the run card's rename box and add a new one.";
-    if (!res.ok) return `GitHub returned an error (${res.status}). Try again in a minute.`;
-    run.name = name;
-    const p = pendingRenames(); p[run.id] = { name, at: Date.now() }; savePending(p);
-    if (currentRun === run) {
-      $("latest-name").textContent = name;
-      if (lapsOpen()) $("laps-title").textContent = $("laps-title").textContent.replace(/[^·]*$/, " " + name);
-    }
-    document.querySelectorAll(`#recent li[data-id="${run.id}"] .r-name`).forEach((el) => (el.textContent = name));
-    return null;
-  }
-
   async function saveRename(e) {
     e.preventDefault();
     const run = currentRun;
     const name = $("rename-input").value.replace(/\s+/g, " ").trim();
     if (!name || name === run.name) { closeRename(); return; }
     renameMsg("Saving…");
-    const err = await sendRename(run, name);
-    if (err) { renameMsg(err, true); return; }
+    let res;
+    try {
+      res = await gh("/actions/workflows/update.yml/dispatches", {
+        method: "POST",
+        body: JSON.stringify({ ref: "main", inputs: { rename_id: String(run.id), rename_name: name } }),
+      });
+    } catch (_) { renameMsg("Couldn't reach GitHub. Check your connection and try again.", true); return; }
+    if (res.status === 401 || res.status === 403) { renameMsg("GitHub refused the token (it may have expired). Tap Forget token and add a new one.", true); return; }
+    if (!res.ok) { renameMsg(`GitHub returned an error (${res.status}). Try again in a minute.`, true); return; }
+
+    run.name = name;
+    const p = pendingRenames(); p[run.id] = { name, at: Date.now() }; savePending(p);
+    $("latest-name").textContent = name;
+    if (lapsOpen()) $("laps-title").textContent = $("laps-title").textContent.replace(/[^·]*$/, " " + name);
+    document.querySelectorAll(`#recent li[data-id="${run.id}"] .r-name`).forEach((el) => (el.textContent = name));
     closeRename();
     renameMsg("Renamed. Updating Garmin Connect, which takes about a minute.");
     setTimeout(() => { if (currentRun === run) renameMsg(""); }, 6000);
-  }
-
-  // Rename straight from a search result: the row's name becomes an edit box.
-  function renameInList(li, run) {
-    if (run.demo) { flashRow(li, "Demo runs can't be renamed."); return; }
-    if (!repoInfo() || !LS.get("gh-token")) {        // no token on this device yet: use the run card, which asks for it
-      showRun(run, run === RUNS[0]);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      openRename();
-      return;
-    }
-    if (li.querySelector(".r-edit")) return;
-    const nameEl = li.querySelector(".r-name");
-    const form = document.createElement("form");
-    form.className = "r-edit";
-    form.innerHTML = `<input maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="New run name">
-      <button type="submit" class="pill on">Save</button><button type="button" class="link">Cancel</button>`;
-    const inp = form.querySelector("input");
-    inp.value = run.name;
-    nameEl.hidden = true; li.querySelector(".r-pencil").hidden = true;
-    li.classList.add("editing");                      // the edit box gets the whole row
-    nameEl.after(form);
-    inp.focus(); inp.select();
-    const close = () => { form.remove(); nameEl.hidden = false; li.querySelector(".r-pencil").hidden = false; li.classList.remove("editing"); };
-    form.addEventListener("click", (e) => e.stopPropagation());
-    form.querySelector("button.link").onclick = close;
-    inp.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = inp.value.replace(/\s+/g, " ").trim();
-      if (!name || name === run.name) { close(); return; }
-      form.querySelector("button.pill").textContent = "Saving…";
-      const err = await sendRename(run, name);
-      close();
-      flashRow(li, err || "Renamed. Updating Garmin Connect.", !!err);
-    });
-  }
-  function flashRow(li, text, err) {
-    let n = li.querySelector(".r-msg");
-    if (!n) { n = document.createElement("div"); n.className = "r-msg"; li.appendChild(n); }
-    n.textContent = text; n.classList.toggle("err", !!err);
-    setTimeout(() => n.remove(), err ? 8000 : 4000);
   }
 
   // ---------- laps ----------
@@ -862,7 +811,7 @@
     const km = hits.reduce((a, r) => a + r.km, 0);
     renderList(hits, title || `“${raw.trim()}”`,
       hits.length ? `${hits.length.toLocaleString()} run${hits.length === 1 ? "" : "s"} · ${Math.round(km).toLocaleString()} km` : "",
-      true, { empty: "No runs match that search.", words, renamable: true });
+      true, { empty: "No runs match that search.", words });
   }
 
   // ---------- run list (recent runs, or the runs in a selected bar) ----------
@@ -872,7 +821,6 @@
   }
 
   const PAGE = 100;
-  const PENCIL = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z M14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 
   function renderList(runs, title, sub, filtered, opts = {}) {
     $("list-title").textContent = title;
@@ -897,7 +845,7 @@
     };
     const item = (r) => `
       <li data-id="${r.id}"${r.id === selectedId && r !== RUNS[0] ? ' class="sel"' : ""}>
-        <div class="r-name-wrap"><div class="r-name">${mark(r.name)}</div>${opts.renamable ? `<button class="pencil r-pencil" aria-label="Rename ${escapeHtml(r.name)}" title="Rename">${PENCIL}</button>` : ""}</div>
+        <div class="r-name">${mark(r.name)}</div>
         <div class="r-km">${fmtKm(r.km, 2)} <span class="unit">km</span></div>
         <div class="r-date">${showYear ? fmtDay(r.date) : fmtDate(r.date)}</div>
         <div class="r-meta">${fmtPace(r.secs, r.km)} /km · ${r.hr ? r.hr + " bpm" : "— bpm"} · ${fmtDur(r.secs)}</div>
@@ -1085,12 +1033,6 @@
     $("recent").addEventListener("click", (e) => {
       const li = e.target.closest("li[data-id]");
       if (!li) return;
-      if (e.target.closest(".r-edit")) return;
-      if (e.target.closest(".r-pencil")) {
-        e.stopPropagation();
-        renameInList(li, RUNS.find((r) => r.id === +li.dataset.id));
-        return;
-      }
       const run = RUNS.find((r) => r.id === +li.dataset.id);
       showRun(run, run === RUNS[0]);
       window.scrollTo({ top: 0, behavior: "smooth" });   // the run card is at the top (the map card may be hidden)
