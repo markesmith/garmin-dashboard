@@ -693,7 +693,7 @@
       return `<div class="vol-title"><b>${b.title}</b> · ${b.n} run${b.n === 1 ? "" : "s"}</div>
         <div class="vol-stats">
           ${cell(b.km.toFixed(1), "km", "Distance")}
-          ${mode === "week" ? cell(b.n ? fmtDur(b.secs) : "—", "", "Time") : cell(weeks > 0 ? (b.km / weeks).toFixed(1) : "—", "km", "Per week")}
+          ${mode === "week" ? cell(b.n ? fmtDur(b.secs) : "—", "", "Time") : cell(weeks > 0 ? (b.km / weeks).toFixed(1) : "—", "km", "Avg / week")}
           ${cell(b.n ? (b.km / b.n).toFixed(1) : "—", "km", "Avg / run")}
           ${cell(b.n ? fmtPace(b.secs, b.km) : "—", "/km", "Avg pace")}
           ${cell(b.hr ? Math.round(b.hr) : "—", "bpm", "Avg HR")}
