@@ -735,17 +735,83 @@
   let clearBarSel = () => {};
   const clearSearchBox = () => { const q = $("run-search"); if (q.value) q.value = ""; $("search-clear").hidden = true; };
 
+  // ---------- search: names plus dates, weekdays, months, years and distances ----------
+  // Plain words, no special syntax: "sat", "feb 2023", "31/1/2023", "31 jan 2023", ">20", "10-15km".
+  // Every term must match. A month, weekday or year word also matches a run whose NAME contains it.
+  const MONTH_WORDS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const MONTH_FULL = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  const DAY_FULL = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  const DAY_ALIASES = { mon: 0, tue: 1, tues: 1, wed: 2, weds: 2, thu: 3, thur: 3, thurs: 3, fri: 4, sat: 5, sun: 6 };
+  const monthOf = (w) => { const i = MONTH_FULL.indexOf(w); if (i >= 0) return i; const j = MONTH_WORDS.indexOf(w); return j >= 0 ? j : (w === "sept" ? 8 : -1); };
+  const dayOf = (w) => { const i = DAY_FULL.indexOf(w); return i >= 0 ? i : (w in DAY_ALIASES ? DAY_ALIASES[w] : -1); };
+  const fullYear = (y) => (y.length === 2 ? 2000 + +y : +y);
+
+  function parseSearch(q) {
+    const tests = [], labels = [], words = [];
+    let rest = " " + q + " ";
+    // exact dates: 31/1/2023, 31-01-23, 31.1.2023
+    rest = rest.replace(/\s(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})(?=\s)/g, (m, d, mo, y) => {
+      const D = +d, M = +mo - 1, Y = fullYear(y);
+      tests.push((r) => r.date.getDate() === D && r.date.getMonth() === M && r.date.getFullYear() === Y);
+      labels.push(`${D} ${MONTHS[M]} ${Y}`);
+      return " ";
+    });
+    // written dates: 31 jan 2023, 31 january (any year)
+    rest = rest.replace(/\s(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?(?=\s)/g, (m, d, mw, y) => {
+      const M = monthOf(mw); if (M < 0) return m;
+      const D = +d, Y = y ? +y : null;
+      tests.push((r) => r.date.getDate() === D && r.date.getMonth() === M && (Y == null || r.date.getFullYear() === Y));
+      labels.push(`${D} ${MONTHS[M]}${Y ? " " + Y : ""}`);
+      return " ";
+    });
+    let month = null, year = null, day = null;
+    for (const w of rest.trim().split(/\s+/).filter(Boolean)) {
+      let m;
+      if ((m = w.match(/^(>=?|<=?)(\d+(?:\.\d+)?)(?:km)?$/))) {            // >20, <=10km
+        const op = m[1], v = +m[2];
+        tests.push((r) => (op === ">" ? r.km > v : op === ">=" ? r.km >= v : op === "<" ? r.km < v : r.km <= v));
+        labels.push(`${op.startsWith(">") ? "over" : "under"} ${v} km`);
+      } else if ((m = w.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(?:km)?$/))) { // 10-15, 10-15km
+        const lo = Math.min(+m[1], +m[2]), hi = Math.max(+m[1], +m[2]);
+        tests.push((r) => r.km >= lo && r.km <= hi);
+        labels.push(`${lo}–${hi} km`);
+      } else if (/^(19|20)\d\d$/.test(w)) {
+        year = { y: +w, w };
+      } else if (monthOf(w) >= 0) {
+        month = { m: monthOf(w), w };
+      } else if (dayOf(w) >= 0) {
+        day = { d: dayOf(w), w };
+      } else {
+        words.push(w);
+        tests.push((r) => (r.name || "").toLowerCase().includes(w));
+      }
+    }
+    const inName = (r, w) => (r.name || "").toLowerCase().includes(w);
+    if (day) { tests.push((r) => (r.date.getDay() + 6) % 7 === day.d || inName(r, day.w)); words.push(day.w); }
+    if (month) { tests.push((r) => r.date.getMonth() === month.m || inName(r, month.w)); words.push(month.w); }
+    if (year) tests.push((r) => r.date.getFullYear() === year.y || inName(r, year.w));
+    // readable heading: “session” · Saturdays · February 2023 · over 20 km
+    const head = [];
+    const textWords = words.filter((w) => w !== (day && day.w) && w !== (month && month.w));
+    if (textWords.length) head.push(`“${textWords.join(" ")}”`);
+    if (day) head.push(DAYS_LONG[day.d] + "s");
+    if (month || year) head.push([month ? MONTH_FULL[month.m][0].toUpperCase() + MONTH_FULL[month.m].slice(1) : "", year ? year.y : ""].filter(Boolean).join(" "));
+    head.push(...labels);
+    return { tests, words, title: head.filter(Boolean).join(" · ") };
+  }
+  const DAYS_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
   function runSearch(raw, today) {
     const q = raw.trim().toLowerCase();
     $("search-clear").hidden = !raw;
     if (!q) { renderRecent(today); return; }
     clearBarSel();
-    const words = q.split(/\s+/);
-    const hits = RUNS.filter((r) => { const n = (r.name || "").toLowerCase(); return words.every((w) => n.includes(w)); });
+    const { tests, words, title } = parseSearch(q);
+    const hits = RUNS.filter((r) => tests.every((t) => t(r)));
     const km = hits.reduce((a, r) => a + r.km, 0);
-    renderList(hits, `“${raw.trim()}”`,
+    renderList(hits, title || `“${raw.trim()}”`,
       hits.length ? `${hits.length.toLocaleString()} run${hits.length === 1 ? "" : "s"} · ${Math.round(km).toLocaleString()} km` : "",
-      true, { empty: "No runs with that in the name.", words });
+      true, { empty: "No runs match that search.", words });
   }
 
   // ---------- run list (recent runs, or the runs in a selected bar) ----------
