@@ -393,3 +393,8 @@ button.sync-chip:hover { color: var(--ink); }
 
 /* desktop: week day bars three times taller (heights stay proportional to distance) */
 @media (min-width: 720px) { .day .col { height: 162px; } }
+
+/* day distance sits on top of its bar (like the Volume chart) */
+.day .col { flex-direction: column; justify-content: flex-end; align-items: center; height: 71px; }
+.day .col .v { height: auto; line-height: 14px; margin-bottom: 3px; }
+@media (min-width: 720px) { .day .col { height: 179px; } }

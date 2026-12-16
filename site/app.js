@@ -582,8 +582,7 @@
     const todayIdx = isCurrent ? (today.getDay() + 6) % 7 : -1;
     $("week-days").innerHTML = perDay.map((km, i) => `
       <div class="day${i === todayIdx ? " today" : ""}${km ? " has-run" : ""}" data-i="${i}"${km ? ` role="button" tabindex="0" aria-label="${DAYS[i]} ${dm(addDays(mon, i))}: ${km.toFixed(1)} km"` : ""}>
-        <span class="v">${km ? km.toFixed(1) : ""}</span>
-        <div class="col"><div class="b${km ? "" : " zero"}${perDayN[i] > 1 ? " multi" : ""}" style="height:${(km / max) * 100}%">${perDayN[i] > 1 ? `<span class="n" title="${perDayN[i]} runs">${perDayN[i]}</span>` : ""}</div></div>
+        <div class="col"><span class="v">${km ? km.toFixed(1) : ""}</span><div class="b${km ? "" : " zero"}${perDayN[i] > 1 ? " multi" : ""}" style="height:calc((100% - 17px) * ${(km / max).toFixed(4)})">${perDayN[i] > 1 ? `<span class="n" title="${perDayN[i]} runs">${perDayN[i]}</span>` : ""}</div></div>
         <span class="dl">${DAYS[i]}</span><span class="ds">${DAYS[i].slice(0, 1)}</span>
       </div>`).join("");
 
