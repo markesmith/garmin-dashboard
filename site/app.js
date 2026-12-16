@@ -198,7 +198,7 @@
   }
 
   async function showRun(run, isLatest) {
-    if (currentRun !== run) { closeRename(); renameMsg(""); graphPin = graphHover = graphLapSel = null; G = null; clearMapMarks(); }
+    if (currentRun !== run) { closeRename(); renameMsg(""); graphPin = graphSel = null; G = null; clearMapMarks(); }
     currentRun = run;
     selectedId = run.id;
     $("latest-label").textContent = isLatest ? "Latest run" : "Selected run";
@@ -248,7 +248,8 @@
   // ---------- graph: HR, pace and elevation over distance ----------
   // Built from the same saved series as Auto Laps (no extra sync). Three stacked strips share the
   // distance axis; tap/click pins a marker that stays (with a dot on the map) until tapped away.
-  let G = null, currentDetail = null, graphPin = null, graphHover = null, graphLapSel = null, routePts = null;
+  // graphPin: pinned distance (m). graphSel: selected stretch {a, b, lap?} — dragged on the graph or a lap row tapped.
+  let G = null, currentDetail = null, graphPin = null, graphSel = null, routePts = null;
   let mapDot = null, mapLap = null;
   const graphOpen = () => !$("graph-card").hidden;
   let graphOn = (() => { try { return (localStorage.getItem("graph-metrics") || "hr,pace,ele").split(","); } catch (_) { return ["hr", "pace", "ele"]; } })();
@@ -308,11 +309,10 @@
     const H = shown.length * SH + Math.max(0, shown.length - 1) * GAP + AX;
     const X = (d) => PL + (d / G.total) * (W - PL - PR);
     let svg = "";
-    // lap shading (alternate laps) and boundaries, and the highlighted lap
+    // lap shading (alternate laps) and boundaries
     shown.forEach((m, k) => {
       const top = k * (SH + GAP);
       G.laps.forEach(([a, b], i) => { if (i % 2) svg += `<rect class="g-lapbg" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${SH}"/>`; });
-      if (graphLapSel != null && G.laps[graphLapSel]) { const [a, b] = G.laps[graphLapSel]; svg += `<rect class="g-lapsel" x="${X(a)}" y="${top}" width="${Math.max(1, X(b) - X(a))}" height="${SH}"/>`; }
       if (G.laps.length > 1) G.laps.slice(1).forEach(([a]) => { svg += `<line class="g-lapline" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${top + SH}"/>`; });
     });
     const scales = {};
@@ -341,6 +341,7 @@
       svg += `<text class="g-tick" x="${PL - 6}" y="${top + 10}" text-anchor="end">${f(topV)}</text>`;
       svg += `<text class="g-tick" x="${PL - 6}" y="${top + SH}" text-anchor="end">${f(botV)}</text>`;
     });
+    svg += `<g id="g-sel"></g>`;                     // selected stretch: a see-through tint over the strips
     // distance axis
     const km = G.total / 1000, steps = [0.5, 1, 2, 5, 10, 20];
     const step = steps.find((s) => km / s <= (wide ? 12 : 6)) || 50;
@@ -353,29 +354,62 @@
     drawMarker();
   }
 
+  // Figures for a stretch of the run: distance, time, average pace, time-weighted average HR, climb/descent.
+  function stretchStats(a, b) {
+    // exact distance and interpolated time at both ends (same method as Auto Laps), so a lap matches its table row
+    const { D, T } = G;
+    const at = (x) => {
+      let lo = 0, hi = D.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] <= x) lo = m; else hi = m; }
+      const f = D[hi] > D[lo] ? Math.min(1, Math.max(0, (x - D[lo]) / (D[hi] - D[lo]))) : 0;
+      return T[lo] + (T[hi] - T[lo]) * f;
+    };
+    a = Math.max(0, a); b = Math.min(G.total, b);
+    const dist = b - a, secs = at(b) - at(a);
+    let hs = 0, ht = 0, up = 0, down = 0, ref = null;
+    for (let j = 1; j < D.length; j++) {
+      if (D[j] <= a) continue;
+      if (D[j - 1] >= b) break;
+      const dt = T[j] - T[j - 1];
+      if (G.H && G.H[j]) { hs += G.H[j] * dt; ht += dt; }
+      const e = G.E && D[j] <= b ? G.E[j] : null;
+      if (e == null) continue;
+      if (ref == null) { ref = e; continue; }
+      if (e - ref >= 2) { up += e - ref; ref = e; } else if (ref - e >= 2) { down += ref - e; ref = e; }
+    }
+    return { dist, secs, hr: ht ? Math.round(hs / ht) : null, up: G.has.ele ? Math.round(up) : null, down: G.has.ele ? Math.round(down) : null };
+  }
+
   function drawMarker() {
-    const g = $("g-marker");
-    const x = graphHover != null ? graphHover : graphPin;
-    const ro = $("graph-readout");
+    const g = $("g-marker"), gs = $("g-sel"), ro = $("graph-readout");
     if (!G || !G.view) return;
-    if (x == null) { if (g) g.innerHTML = ""; ro.innerHTML = ""; return; }
     const { X, scales, shown, SH, GAP, H, AX } = G.view;
-    const i = idxAt(G.D, x), px = X(G.D[i]);
-    let m = `<line class="g-cursor" x1="${px}" x2="${px}" y1="0" y2="${H - AX}"/>`;
-    const parts = [`<b>${(G.D[i] / 1000).toFixed(2)} km</b>`, fmtDur(G.T[i])];
-    shown.forEach((k) => {
-      const v = valAt(scales[k].arr, i);
-      if (v != null) m += `<circle class="g-dot" cx="${px}" cy="${scales[k].Y(v)}" r="4"/>`;
-    });
-    ["hr", "pace", "ele"].forEach((k) => {
-      if (!G.has[k]) return;
-      const arr = k === "hr" ? G.H : k === "pace" ? G.P : G.E, v = valAt(arr, i);
-      if (v != null) parts.push(`${METRICS[k].fmt(v)} ${METRICS[k].unit}`);
-    });
+    // selected stretch: shaded on every strip
+    if (gs) gs.innerHTML = graphSel ? shown.map((k, n) => `<rect class="g-lapsel" x="${X(graphSel.a)}" y="${n * (SH + GAP)}" width="${Math.max(1, X(graphSel.b) - X(graphSel.a))}" height="${SH}"/>`).join("") : "";
+    let m = "", text = "";
+    if (graphSel) {
+      const st = stretchStats(graphSel.a, graphSel.b);
+      const parts = [`<b>${graphSel.lap != null ? `Lap ${graphSel.lap + 1} · ` : ""}${(graphSel.a / 1000).toFixed(2)}–${(graphSel.b / 1000).toFixed(2)} km</b>`,
+        `${(st.dist / 1000).toFixed(2)} km`, fmtDur(st.secs), `${fmtPace(st.secs, st.dist / 1000)} /km`];
+      if (st.hr) parts.push(`${st.hr} bpm`);
+      if (st.up != null) parts.push(`↑${st.up} m ↓${st.down} m`);
+      text = parts.join(" · ");
+    } else if (graphPin != null) {
+      const i = idxAt(G.D, graphPin), px = X(G.D[i]);
+      m = `<line class="g-cursor" x1="${px}" x2="${px}" y1="0" y2="${H - AX}"/>`;
+      shown.forEach((k) => { const v = valAt(scales[k].arr, i); if (v != null) m += `<circle class="g-dot" cx="${px}" cy="${scales[k].Y(v)}" r="4"/>`; });
+      const parts = [`<b>${(G.D[i] / 1000).toFixed(2)} km</b>`, fmtDur(G.T[i])];
+      ["hr", "pace", "ele"].forEach((k) => {
+        if (!G.has[k]) return;
+        const v = valAt(k === "hr" ? G.H : k === "pace" ? G.P : G.E, i);
+        if (v != null) parts.push(`${METRICS[k].fmt(v)} ${METRICS[k].unit}`);
+      });
+      text = parts.join(" · ");
+    }
     if (g) g.innerHTML = m;
-    ro.innerHTML = `<span>${parts.join(" · ")}</span>${graphPin != null && graphHover == null ? `<button class="link g-clear" aria-label="Clear marker">Clear</button>` : ""}`;
+    ro.innerHTML = text ? `<span>${text}</span><button class="link g-clear" aria-label="Clear">Clear</button>` : "";
     const c = ro.querySelector(".g-clear");
-    if (c) c.onclick = () => { graphPin = null; drawMarker(); drawMapMarks(); };
+    if (c) c.onclick = () => { graphPin = null; graphSel = null; markLapRows(); drawMarker(); drawMapMarks(); };
   }
 
   function wireGraphPointer() {
@@ -383,22 +417,32 @@
     if (!hit) return;
     const toD = (e) => {
       const r = hit.getBoundingClientRect();
-      const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-      return f * G.total;
+      return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * G.total;
     };
-    let dragging = false;
+    let down = null;                                  // { d, x } where the press started
     hit.addEventListener("pointerdown", (e) => {
-      graphPin = toD(e); graphHover = null; dragging = e.pointerType !== "mouse";
-      drawMarker(); drawMapMarks();
+      down = { d: toD(e), x: e.clientX, sel: false };
+      try { hit.setPointerCapture(e.pointerId); } catch (_) {}
     });
     hit.addEventListener("pointermove", (e) => {
-      if (dragging) { graphPin = toD(e); drawMarker(); drawMapMarks(); }
-      else if (e.pointerType === "mouse") { graphHover = toD(e); drawMarker(); drawMapMarks(); }
+      if (!down) return;
+      if (!down.sel && Math.abs(e.clientX - down.x) < 8) return;   // small wobble is still a tap
+      down.sel = true;
+      const d = toD(e);
+      graphSel = { a: Math.min(down.d, d), b: Math.max(down.d, d) };
+      graphPin = null;
+      markLapRows();
+      drawMarker();
     });
-    const end = () => { dragging = false; };
+    const end = (e) => {
+      if (!down) return;
+      if (!down.sel) { graphPin = down.d; graphSel = null; markLapRows(); }
+      else if (graphSel && graphSel.b - graphSel.a < 20) graphSel = null;   // too short to mean anything
+      down = null;
+      drawMarker(); drawMapMarks();
+    };
     hit.addEventListener("pointerup", end);
-    hit.addEventListener("pointercancel", end);
-    hit.addEventListener("pointerleave", () => { if (graphHover != null) { graphHover = null; drawMarker(); drawMapMarks(); } });
+    hit.addEventListener("pointercancel", () => { down = null; });
   }
 
   // ---- graph ↔ map: positions along the route by distance ----
@@ -441,11 +485,11 @@
     clearMapMarks();
     if (!G || !routeLayer || !window.L || !graphOpen()) return;
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-    if (graphLapSel != null && G.laps[graphLapSel]) {
-      const seg = routeSlice(...G.laps[graphLapSel]);
+    if (graphSel) {
+      const seg = routeSlice(graphSel.a, graphSel.b);
       if (seg) { routeLayer.setStyle({ opacity: 0.35 }); mapLap = L.polyline(seg, { color: accent, weight: 6, opacity: 1 }).addTo(map); }
     }
-    const x = graphHover != null ? graphHover : graphPin;
+    const x = graphSel ? null : graphPin;
     if (x != null) {
       const ll = routeAt(G.D[idxAt(G.D, x)]);
       if (ll) mapDot = L.circleMarker(ll, { radius: 7, color: accent, weight: 3, fillColor: "#fff", fillOpacity: 1 }).addTo(map);
@@ -455,7 +499,7 @@
   function setGraph(open) {
     $("graph-card").hidden = !open;
     $("graph-btn").setAttribute("aria-expanded", open);
-    if (!open) { graphPin = graphHover = null; clearMapMarks(); return; }
+    if (!open) { graphPin = null; clearMapMarks(); return; }
     if (currentRun) {
       G = null; renderGraph();
       loadDetail(currentRun).then((d) => { currentDetail = d; refreshGraph(d, currentRun); });
@@ -673,7 +717,7 @@
         <tbody>${laps.map((l, i) => {
           const p = paces[i];
           const fast = p === fastest && laps.length > 1 && (proper(i) || !full.length);
-          return `<tr class="${fast ? "fast" : ""}${graphLapSel === i ? " lap-sel" : ""}" data-lap="${i}">
+          return `<tr class="${fast ? "fast" : ""}${graphSel && graphSel.lap === i ? " lap-sel" : ""}" data-lap="${i}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
             <td>${fmtDur(timeMode === "lap" ? l.secs : cum[i])}</td>
@@ -770,7 +814,7 @@
           ${series ? "" : (watch.length === 1 ? "<br>Auto Laps will be available once this run's detailed data has synced." : "")}</span>
         </div>`;
       const btn = $("auto-laps-btn");
-      if (btn) btn.onclick = () => { lapsMode = "auto"; graphLapSel = null; renderLaps(detail, run); };
+      if (btn) btn.onclick = () => { lapsMode = "auto"; graphSel = null; renderLaps(detail, run); };
       wireTimeToggle(body, () => renderLaps(detail, run));
       afterLaps(detail, run);
       return;
@@ -795,22 +839,26 @@
       </div>`;
     body.querySelectorAll(".split-seg button").forEach((b) => b.onclick = () => {
       autoSplit = +b.dataset.v;
-      graphLapSel = null;
+      graphSel = null;
       try { localStorage.setItem("auto-split", autoSplit); } catch (_) {}
       renderLaps(detail, run);
     });
     const back = $("watch-laps-btn");
-    if (back) back.onclick = () => { lapsMode = "watch"; graphLapSel = null; renderLaps(detail, run); };
+    if (back) back.onclick = () => { lapsMode = "watch"; graphSel = null; renderLaps(detail, run); };
     wireTimeToggle(body, () => renderLaps(detail, run));
     afterLaps(detail, run);
   }
+
+  const markLapRows = () => $("laps-body").querySelectorAll("tbody tr[data-lap]").forEach((r) => r.classList.toggle("lap-sel", !!graphSel && graphSel.lap === +r.dataset.lap));
 
   // After the Laps table is drawn: tap a row to highlight that lap on the graph and map; keep the graph's lap lines in step.
   function afterLaps(detail, run) {
     $("laps-body").querySelectorAll("tbody tr[data-lap]").forEach((tr) => tr.addEventListener("click", () => {
       const i = +tr.dataset.lap;
-      graphLapSel = graphLapSel === i ? null : i;
-      $("laps-body").querySelectorAll("tbody tr[data-lap]").forEach((r) => r.classList.toggle("lap-sel", +r.dataset.lap === graphLapSel));
+      const R = lapRanges(detail, run)[i];
+      graphSel = graphSel && graphSel.lap === i || !R ? null : { a: R[0], b: R[1], lap: i };
+      graphPin = null;
+      markLapRows();
       refreshGraph(detail, run);
     }));
     refreshGraph(detail, run);

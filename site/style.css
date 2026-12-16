@@ -418,12 +418,12 @@ button.sync-chip:hover { color: var(--ink); }
 .g-area { fill: var(--accent-soft); stroke: none; }
 .g-base { stroke: var(--line); stroke-width: 1; }
 .g-lapbg { fill: var(--track); opacity: .55; }
-.g-lapsel { fill: var(--accent-soft); opacity: .9; }
+.g-lapsel { fill: var(--accent); opacity: .18; }
 .g-lapline { stroke: var(--line); stroke-width: 1; }
 .g-name { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
 .g-tick { font-size: 11px; fill: var(--ink-2); }
 .g-cursor { stroke: var(--ink); stroke-width: 1; opacity: .7; }
 .g-dot { fill: var(--card); stroke: var(--accent); stroke-width: 2.5; }
-#g-hit { cursor: crosshair; }
+#g-hit { cursor: crosshair; touch-action: pan-y; }
 .laps tbody tr[data-lap] { cursor: pointer; }
 .laps tbody tr.lap-sel td { background: var(--accent-soft); }
