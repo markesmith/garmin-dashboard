@@ -550,18 +550,27 @@
   }
 
   // ---------- this week ----------
-  function renderWeek(today) {
-    const mon = mondayOf(today);
+  // The week card shows the current week, or the week picked in the Volume chart (Weekly view).
+  let weekMon = null;
+  function renderWeek(today, pickedMon = null) {
+    const mon = pickedMon || mondayOf(today);
+    weekMon = mon;
+    const isCurrent = +mon === +mondayOf(today);
     const sun = addDays(mon, 6);
     const week = inRange(RUNS, mon, addDays(mon, 7));
-    const last = summarise(inRange(RUNS, addDays(mon, -7), addDays(startOfDay(today), -6)));  // last week, Monday to the end of the same weekday (whole days)
+    // vs the week before: for the current week, Monday to the end of the same weekday (whole days);
+    // for a past week, the whole of both weeks.
+    const lastEnd = isCurrent ? addDays(startOfDay(today), -6) : mon;
+    const last = summarise(inRange(RUNS, addDays(mon, -7), lastEnd));
     const s = summarise(week);
 
-    $("week-range").textContent = `${dm(mon)} – ${dm(sun)}`;
+    $("week-title").textContent = isCurrent ? "This week" : `Week ${isoWeek(mon)}`;
+    $("week-card").classList.toggle("past-week", !isCurrent);
+    $("week-range").textContent = `${dm(mon)} – ${dm(sun)}${mon.getFullYear() !== today.getFullYear() ? " " + sun.getFullYear() : ""}`;
     $("week-km").textContent = fmtKm(s.km);
     let sub = `${s.n} run${s.n === 1 ? "" : "s"} · ${fmtDur(s.secs) === "—" ? "0:00" : fmtDur(s.secs)}`;
     const diff = s.km - last.km;
-    if (last.km > 0 || s.km > 0) sub += ` · ${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} km vs last week`;
+    if (last.km > 0 || s.km > 0) sub += ` · ${diff >= 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} km vs ${isCurrent ? "last week" : "week before"}`;
     $("week-sub").textContent = sub;
 
     const perDay = DAYS.map((_, i) => {
@@ -570,7 +579,7 @@
     });
     const perDayN = DAYS.map((_, i) => { const d = addDays(mon, i); return inRange(week, d, addDays(d, 1)).length; });
     const max = Math.max(...perDay, 1);
-    const todayIdx = (today.getDay() + 6) % 7;
+    const todayIdx = isCurrent ? (today.getDay() + 6) % 7 : -1;
     $("week-days").innerHTML = perDay.map((km, i) => `
       <div class="day${i === todayIdx ? " today" : ""}${km ? " has-run" : ""}" data-i="${i}"${km ? ` role="button" tabindex="0" aria-label="${DAYS[i]} ${dm(addDays(mon, i))}: ${km.toFixed(1)} km"` : ""}>
         <span class="v">${km ? km.toFixed(1) : ""}</span>
@@ -583,11 +592,12 @@
       const d = addDays(mon, i);
       const runs = inRange(week, d, addDays(d, 1));
       if (!runs.length) return;
-      clearSearchBox(); clearBarSel();
+      clearSearchBox();
+      if (isCurrent) clearBarSel();                // a picked past week stays on screen while you look at its days
       if (runs.length > 1) {
         const tot = runs.reduce((a, r) => a + r.km, 0);
         renderList(runs, `${DAYS[i]} ${dm(d)}`, `${runs.length} runs · ${tot.toFixed(1)} km`, true);
-      } else renderRecent(new Date());            // one run: no need for a day list, keep the usual recent list
+      } else if (isCurrent) renderRecent(new Date()); // one run: keep the usual recent list (or the picked week's list)
       showRun(runs[0], runs[0] === RUNS[0]);
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
@@ -602,7 +612,7 @@
   function markWeekDay() {
     const strip = $("week-days");
     if (!strip || !currentRun) return;
-    const mon = mondayOf(new Date());
+    const mon = weekMon || mondayOf(new Date());
     const idx = currentRun !== RUNS[0] && currentRun.date >= mon && currentRun.date < addDays(mon, 7)
       ? (currentRun.date.getDay() + 6) % 7 : -1;
     strip.querySelectorAll(".day").forEach((el) => el.classList.toggle("picked", +el.dataset.i === idx));
@@ -659,7 +669,7 @@
 
   function renderVolume(mode, today) {
     const bs = buckets(mode, today);
-    if (volSel != null) renderRecent(today);   // switching Weekly/Monthly/Yearly clears the selection
+    if (volSel != null) { renderRecent(today); if (weekMon && +weekMon !== +mondayOf(today)) renderWeek(today); }   // switching Weekly/Monthly/Yearly clears the selection
     volSel = null;
     const max = Math.max(...bs.map((b) => b.km), 1);
     const H = 170;
@@ -717,6 +727,7 @@
       el.addEventListener("click", () => {
         clearSearchBox();
         volSel = volSel === i ? null : i;
+        if (mode === "week") renderWeek(today, volSel == null ? null : bs[i].from);
         paint(volSel);
         if (volSel == null) renderRecent(today);
         else {
@@ -727,7 +738,7 @@
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); } });
     });
     bars.onmouseleave = () => paint(volSel);
-    clearBarSel = () => { if (volSel != null) { volSel = null; paint(null); } };
+    clearBarSel = () => { if (volSel != null) { volSel = null; paint(null); if (mode === "week") renderWeek(today); } };
     $("list-reset").onclick = () => { clearSearchBox(); clearBarSel(); renderRecent(today); };
   }
 

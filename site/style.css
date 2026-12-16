@@ -387,3 +387,6 @@ button.sync-chip:hover { color: var(--ink); }
 .swatch[aria-pressed="true"] { outline-color: var(--ink); }
 .swatch[aria-pressed="true"]::after { content: ""; position: absolute; inset: 35%; border-radius: 999px; background: #fff; }
 .menu-note { font-size: 12px; color: var(--ink-2); margin-top: 14px; }
+
+/* week card showing a past week picked in the Volume chart */
+.week-card.past-week #week-title { color: var(--accent); }
