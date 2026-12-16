@@ -345,11 +345,6 @@ button.sync-chip:hover { color: var(--ink); }
 .stats3 label { white-space: nowrap; }
 #avg-total { margin-top: 12px; }
 
-/* This week: full width; summary left of the day bars on wider screens */
-@media (min-width: 720px) {
-  .week-card { display: grid; grid-template-columns: minmax(260px, 1fr) 1.3fr; column-gap: 32px; align-items: end; }
-  .week-card .days { margin-top: 0; }
-}
 
 /* Volume: stats for the selected period (replaces the Averages card) */
 .vol-detail { min-height: 0 !important; line-height: 1.4; margin-bottom: 14px; }
