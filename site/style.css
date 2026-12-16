@@ -390,3 +390,6 @@ button.sync-chip:hover { color: var(--ink); }
 .day .b { width: 78%; max-width: 46px; }
 .day .dl { display: none; }
 @media (min-width: 720px) { .day .dl { display: inline; } .day .ds { display: none; } }
+
+/* desktop: week day bars three times taller (heights stay proportional to distance) */
+@media (min-width: 720px) { .day .col { height: 162px; } }
