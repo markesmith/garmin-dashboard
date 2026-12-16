@@ -1038,7 +1038,6 @@
 
     bars.querySelectorAll(".bar").forEach((el) => {
       const i = +el.dataset.i;
-      el.addEventListener("mouseenter", () => paint(i, i));
       el.addEventListener("click", () => {
         clearSearchBox();
         volSel = volSel === i ? null : i;
@@ -1052,7 +1051,6 @@
       });
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); } });
     });
-    bars.onmouseleave = () => paint(volSel);
     clearBarSel = () => { if (volSel != null) { volSel = null; paint(null); if (mode === "week") renderWeek(today); } };
     $("list-reset").onclick = () => { clearSearchBox(); clearBarSel(); renderRecent(today); };
   }
