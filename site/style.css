@@ -402,3 +402,28 @@ button.sync-chip:hover { color: var(--ink); }
 .week-title-row { display: flex; align-items: baseline; gap: 12px; }
 .week-back { padding: 0; font-size: 14px; }
 .week-back[hidden] { display: none; }
+
+/* graph card */
+.graph-card[hidden] { display: none; }
+.graph-toggles button.on { background: var(--accent); color: #fff; font-weight: 600; box-shadow: none; }
+.graph-toggles button:disabled { opacity: .35; cursor: default; }
+.graph-readout { min-height: 30px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.graph-readout > span { flex: 1; min-width: 0; }
+@media (max-width: 480px) { .graph-readout { font-size: 13px; min-height: 40px; } }
+.graph-readout b { color: var(--ink); }
+.graph-readout .g-clear { padding: 0; font-size: 13px; flex: none; }
+.graph-wrap { width: 100%; }
+.graph-wrap svg { display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.g-line { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; }
+.g-area { fill: var(--accent-soft); stroke: none; }
+.g-base { stroke: var(--line); stroke-width: 1; }
+.g-lapbg { fill: var(--track); opacity: .55; }
+.g-lapsel { fill: var(--accent-soft); opacity: .9; }
+.g-lapline { stroke: var(--line); stroke-width: 1; }
+.g-name { font-size: 11px; font-weight: 600; fill: var(--ink-2); }
+.g-tick { font-size: 11px; fill: var(--ink-2); }
+.g-cursor { stroke: var(--ink); stroke-width: 1; opacity: .7; }
+.g-dot { fill: var(--card); stroke: var(--accent); stroke-width: 2.5; }
+#g-hit { cursor: crosshair; }
+.laps tbody tr[data-lap] { cursor: pointer; }
+.laps tbody tr.lap-sel td { background: var(--accent-soft); }

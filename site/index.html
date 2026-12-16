@@ -100,10 +100,23 @@
         </div>
         <div class="run-actions">
           <button id="laps-btn" class="pill" aria-expanded="false" aria-controls="laps-card">Laps</button>
+          <button id="graph-btn" class="pill" aria-expanded="false" aria-controls="graph-card">Graph</button>
           <button id="back-latest" class="link" hidden>← Back to latest run</button>
         </div>
       </section>
     </div>
+
+    <!-- Graph: HR, pace and elevation over distance (opened with the Graph button) -->
+    <section class="card graph-card" id="graph-card" hidden>
+      <div class="card-head">
+        <div class="seg graph-toggles" id="graph-toggles" aria-label="Show or hide charts">
+          <button data-m="hr">HR</button><button data-m="pace">Pace</button><button data-m="ele">Elevation</button>
+        </div>
+        <button class="icon-btn" id="graph-close" aria-label="Close graph">✕</button>
+      </div>
+      <div class="graph-readout" id="graph-readout"></div>
+      <div class="graph-wrap" id="graph-wrap"></div>
+    </section>
 
     <!-- Laps for the run shown above (opened with the Laps button) -->
     <section class="card laps-card" id="laps-card" hidden>

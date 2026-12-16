@@ -198,7 +198,7 @@
   }
 
   async function showRun(run, isLatest) {
-    if (currentRun !== run) { closeRename(); renameMsg(""); }
+    if (currentRun !== run) { closeRename(); renameMsg(""); graphPin = graphHover = graphLapSel = null; G = null; clearMapMarks(); }
     currentRun = run;
     selectedId = run.id;
     $("latest-label").textContent = isLatest ? "Latest run" : "Selected run";
@@ -219,13 +219,17 @@
     if (indoor) setMapShown(false);                       // known straight away: no route to show
     mapMessage(run.d && !indoor ? "Loading…" : "");
     if (!lapsOpen()) $("laps-btn").disabled = !run.d;
+    if (!graphOpen()) $("graph-btn").disabled = !run.d;
     if (lapsOpen()) renderLaps(null, run);
 
     const detail = await loadDetail(run);
     if (currentRun !== run) return;            // another run was picked meanwhile
     showWeather(detail && detail.wx);
     $("laps-btn").disabled = !detail || !detail.laps;
+    $("graph-btn").disabled = !(detail && detail.s && detail.s.d && detail.s.d.length > 1);
     if (lapsOpen()) renderLaps(detail, run);
+    currentDetail = detail;
+    if (graphOpen()) refreshGraph(detail, run);
 
     if (!run.d) { setMapShown(!indoor); mapMessage("This run's map and laps haven't synced yet — older runs are added a few at a time."); return; }
     if (!detail || !detail.route || !window.L) { setMapShown(false); return; }   // treadmill / indoor: no map card
@@ -237,6 +241,226 @@
     }).addTo(map);
     map.invalidateSize();
     map.fitBounds(routeLayer.getBounds(), { padding: [22, 22] });
+    routePts = null;                                  // recomputed on demand for graph ↔ map links
+    drawMapMarks();
+  }
+
+  // ---------- graph: HR, pace and elevation over distance ----------
+  // Built from the same saved series as Auto Laps (no extra sync). Three stacked strips share the
+  // distance axis; tap/click pins a marker that stays (with a dot on the map) until tapped away.
+  let G = null, currentDetail = null, graphPin = null, graphHover = null, graphLapSel = null, routePts = null;
+  let mapDot = null, mapLap = null;
+  const graphOpen = () => !$("graph-card").hidden;
+  let graphOn = (() => { try { return (localStorage.getItem("graph-metrics") || "hr,pace,ele").split(","); } catch (_) { return ["hr", "pace", "ele"]; } })();
+  const METRICS = {
+    hr: { label: "HR", unit: "bpm", fmt: (v) => Math.round(v) },
+    pace: { label: "Pace", unit: "/km", fmt: (v) => fmtPace(v, 1), invert: true },
+    ele: { label: "Elevation", unit: "m", fmt: (v) => Math.round(v), area: true },
+  };
+
+  function prepGraph(detail, run) {
+    if (!detail || !detail.s || !detail.s.d || detail.s.d.length < 2) return null;
+    const { scale, tscale } = runScales(detail, run);
+    const { D, T, H, E } = decodeSeries(detail.s, scale, tscale);
+    const n = D.length;
+    // pace: averaged over ~45 s centred on each point, then a short median filter to drop single-point
+    // spikes (junction stops, GPS wobble) — close to how Garmin's own pace chart looks; stops are left blank
+    const raw = new Array(n).fill(null);
+    for (let i = 0, a = 0, b = 0; i < n; i++) {
+      while (a < i && T[i] - T[a] > 22) a++;
+      while (b < n - 1 && T[b + 1] - T[i] <= 22) b++;
+      const dd = D[b] - D[a], dt = T[b] - T[a];
+      if (dd >= 30 && dt > 0) { const p = (dt / dd) * 1000; if (p >= 120 && p <= 900) raw[i] = p; }
+    }
+    const P = raw.map((v, i) => {
+      if (v == null) return null;
+      const w = raw.slice(Math.max(0, i - 3), i + 4).filter((x) => x != null).sort((x, y) => x - y);
+      return w[w.length >> 1];
+    });
+    const Hc = H ? H.map((v) => (v ? v : null)) : null;
+    const has = { hr: !!(Hc && Hc.some((v) => v)), pace: P.some((v) => v != null), ele: !!(E && E.some((v) => v != null)) };
+    return { D, T, P, H: Hc, E, has, total: D[n - 1], laps: lapRanges(detail, run) };
+  }
+
+  const pct = (arr, q) => { const a = arr.filter((v) => v != null).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))] : null; };
+  const idxAt = (D, x) => { let lo = 0, hi = D.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D[m] <= x) lo = m; else hi = m; } return x - D[lo] < D[hi] - x ? lo : hi; };
+  const valAt = (arr, i) => { if (!arr) return null; for (let k = 0; k < 6; k++) { if (arr[i - k] != null) return arr[i - k]; if (arr[i + k] != null) return arr[i + k]; } return null; };
+
+  function refreshGraph(detail, run) {
+    if (!graphOpen() || !run) return;
+    G = prepGraph(detail, run);
+    renderGraph();
+    drawMapMarks();
+  }
+
+  function renderGraph() {
+    const wrap = $("graph-wrap");
+    document.querySelectorAll("#graph-toggles button").forEach((b) => {
+      const m = b.dataset.m;
+      b.disabled = !G || !G.has[m];
+      b.classList.toggle("on", !!G && G.has[m] && graphOn.includes(m));
+    });
+    if (!G) { wrap.innerHTML = `<div class="laps-note">${currentRun && currentRun.d ? "Loading…" : "No detailed data for this run."}</div>`; $("graph-readout").innerHTML = ""; return; }
+    const shown = ["hr", "pace", "ele"].filter((m) => G.has[m] && graphOn.includes(m));
+    const W = Math.max(260, wrap.clientWidth);
+    const wide = innerWidth >= 720;
+    const SH = wide ? 120 : 92, GAP = 14, AX = 22, PL = 44, PR = 8;
+    const H = shown.length * SH + Math.max(0, shown.length - 1) * GAP + AX;
+    const X = (d) => PL + (d / G.total) * (W - PL - PR);
+    let svg = "";
+    // lap shading (alternate laps) and boundaries, and the highlighted lap
+    shown.forEach((m, k) => {
+      const top = k * (SH + GAP);
+      G.laps.forEach(([a, b], i) => { if (i % 2) svg += `<rect class="g-lapbg" x="${X(a)}" y="${top}" width="${X(b) - X(a)}" height="${SH}"/>`; });
+      if (graphLapSel != null && G.laps[graphLapSel]) { const [a, b] = G.laps[graphLapSel]; svg += `<rect class="g-lapsel" x="${X(a)}" y="${top}" width="${Math.max(1, X(b) - X(a))}" height="${SH}"/>`; }
+      if (G.laps.length > 1) G.laps.slice(1).forEach(([a]) => { svg += `<line class="g-lapline" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${top + SH}"/>`; });
+    });
+    const scales = {};
+    shown.forEach((m, k) => {
+      const arr = m === "hr" ? G.H : m === "pace" ? G.P : G.E;
+      let lo = pct(arr, m === "pace" ? 0.03 : 0), hi = pct(arr, m === "pace" ? 0.97 : 1);
+      const padv = Math.max((hi - lo) * 0.1, m === "ele" ? 3 : m === "pace" ? 5 : 2);
+      lo -= padv; hi += padv;
+      const top = k * (SH + GAP);
+      const Y = (v) => { const f = (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo); return METRICS[m].invert ? top + f * SH : top + SH - f * SH; };
+      scales[m] = { Y, arr };
+      let d = "", pen = false, first = null, last = null;
+      for (let i = 0; i < G.D.length; i++) {
+        const v = arr[i];
+        if (v == null) { pen = false; continue; }
+        const x = X(G.D[i]).toFixed(1), y = Y(v).toFixed(1);
+        d += (pen ? "L" : "M") + x + " " + y; pen = true;
+        if (first == null) first = x; last = x;
+      }
+      if (METRICS[m].area && d) svg += `<path class="g-area" d="${d}L${last} ${top + SH}L${first} ${top + SH}Z"/>`;
+      svg += `<path class="g-line" d="${d}"/>`;
+      svg += `<line class="g-base" x1="${PL}" x2="${W - PR}" y1="${top + SH}" y2="${top + SH}"/>`;
+      const f = METRICS[m].fmt;
+      const topV = METRICS[m].invert ? lo : hi, botV = METRICS[m].invert ? hi : lo;
+      svg += `<text class="g-name" x="${PL + 6}" y="${top + 13}">${METRICS[m].label}</text>`;
+      svg += `<text class="g-tick" x="${PL - 6}" y="${top + 10}" text-anchor="end">${f(topV)}</text>`;
+      svg += `<text class="g-tick" x="${PL - 6}" y="${top + SH}" text-anchor="end">${f(botV)}</text>`;
+    });
+    // distance axis
+    const km = G.total / 1000, steps = [0.5, 1, 2, 5, 10, 20];
+    const step = steps.find((s) => km / s <= (wide ? 12 : 6)) || 50;
+    const yAx = H - 6;
+    for (let t = 0; t <= km + 1e-6; t += step) svg += `<text class="g-tick" x="${X(t * 1000)}" y="${yAx}" text-anchor="${t === 0 ? "start" : "middle"}">${t === 0 ? "0" : (step < 1 ? t.toFixed(1) : t)}${t === 0 ? "" : " km"}</text>`;
+    svg += `<g id="g-marker"></g><rect id="g-hit" x="${PL}" y="0" width="${W - PL - PR}" height="${H - AX}" fill="transparent"/>`;
+    wrap.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heart rate, pace and elevation over distance">${svg}</svg>`;
+    G.view = { X, scales, shown, SH, GAP, PL, PR, W, H, AX };
+    wireGraphPointer();
+    drawMarker();
+  }
+
+  function drawMarker() {
+    const g = $("g-marker");
+    const x = graphHover != null ? graphHover : graphPin;
+    const ro = $("graph-readout");
+    if (!G || !G.view) return;
+    if (x == null) { if (g) g.innerHTML = ""; ro.innerHTML = ""; return; }
+    const { X, scales, shown, SH, GAP, H, AX } = G.view;
+    const i = idxAt(G.D, x), px = X(G.D[i]);
+    let m = `<line class="g-cursor" x1="${px}" x2="${px}" y1="0" y2="${H - AX}"/>`;
+    const parts = [`<b>${(G.D[i] / 1000).toFixed(2)} km</b>`, fmtDur(G.T[i])];
+    shown.forEach((k) => {
+      const v = valAt(scales[k].arr, i);
+      if (v != null) m += `<circle class="g-dot" cx="${px}" cy="${scales[k].Y(v)}" r="4"/>`;
+    });
+    ["hr", "pace", "ele"].forEach((k) => {
+      if (!G.has[k]) return;
+      const arr = k === "hr" ? G.H : k === "pace" ? G.P : G.E, v = valAt(arr, i);
+      if (v != null) parts.push(`${METRICS[k].fmt(v)} ${METRICS[k].unit}`);
+    });
+    if (g) g.innerHTML = m;
+    ro.innerHTML = `<span>${parts.join(" · ")}</span>${graphPin != null && graphHover == null ? `<button class="link g-clear" aria-label="Clear marker">Clear</button>` : ""}`;
+    const c = ro.querySelector(".g-clear");
+    if (c) c.onclick = () => { graphPin = null; drawMarker(); drawMapMarks(); };
+  }
+
+  function wireGraphPointer() {
+    const hit = $("g-hit");
+    if (!hit) return;
+    const toD = (e) => {
+      const r = hit.getBoundingClientRect();
+      const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      return f * G.total;
+    };
+    let dragging = false;
+    hit.addEventListener("pointerdown", (e) => {
+      graphPin = toD(e); graphHover = null; dragging = e.pointerType !== "mouse";
+      drawMarker(); drawMapMarks();
+    });
+    hit.addEventListener("pointermove", (e) => {
+      if (dragging) { graphPin = toD(e); drawMarker(); drawMapMarks(); }
+      else if (e.pointerType === "mouse") { graphHover = toD(e); drawMarker(); drawMapMarks(); }
+    });
+    const end = () => { dragging = false; };
+    hit.addEventListener("pointerup", end);
+    hit.addEventListener("pointercancel", end);
+    hit.addEventListener("pointerleave", () => { if (graphHover != null) { graphHover = null; drawMarker(); drawMapMarks(); } });
+  }
+
+  // ---- graph ↔ map: positions along the route by distance ----
+  // The saved route leaves out the first/last few hundred metres (privacy), so it's mapped onto the middle of the run.
+  function routeIndex() {
+    if (routePts || !routeLayer || !G) return routePts;
+    const pts = routeLayer.getLatLngs();
+    if (pts.length < 2) return null;
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i]));
+    const len = cum[cum.length - 1];
+    const trim = Math.max(0, (G.total - len) / 2);
+    routePts = { pts, cum, len, trim };
+    return routePts;
+  }
+  function routeAt(d) {
+    const R = routeIndex(); if (!R) return null;
+    const x = d - R.trim; if (x < 0 || x > R.len) return null;
+    let lo = 0, hi = R.cum.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R.cum[m] <= x) lo = m; else hi = m; }
+    const f = R.cum[hi] > R.cum[lo] ? (x - R.cum[lo]) / (R.cum[hi] - R.cum[lo]) : 0;
+    const a = R.pts[lo], b = R.pts[hi];
+    return L.latLng(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f);
+  }
+  function routeSlice(a, b) {
+    const R = routeIndex(); if (!R) return null;
+    const out = [];
+    const s = routeAt(Math.max(a, R.trim)), e = routeAt(Math.min(b, R.trim + R.len));
+    if (s) out.push(s);
+    R.pts.forEach((p, i) => { const d = R.cum[i] + R.trim; if (d > a && d < b) out.push(p); });
+    if (e) out.push(e);
+    return out.length > 1 ? out : null;
+  }
+  function clearMapMarks() {
+    if (mapDot) { mapDot.remove(); mapDot = null; }
+    if (mapLap) { mapLap.remove(); mapLap = null; }
+    if (routeLayer) routeLayer.setStyle({ opacity: 0.95 });
+  }
+  function drawMapMarks() {
+    clearMapMarks();
+    if (!G || !routeLayer || !window.L || !graphOpen()) return;
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    if (graphLapSel != null && G.laps[graphLapSel]) {
+      const seg = routeSlice(...G.laps[graphLapSel]);
+      if (seg) { routeLayer.setStyle({ opacity: 0.35 }); mapLap = L.polyline(seg, { color: accent, weight: 6, opacity: 1 }).addTo(map); }
+    }
+    const x = graphHover != null ? graphHover : graphPin;
+    if (x != null) {
+      const ll = routeAt(G.D[idxAt(G.D, x)]);
+      if (ll) mapDot = L.circleMarker(ll, { radius: 7, color: accent, weight: 3, fillColor: "#fff", fillOpacity: 1 }).addTo(map);
+    }
+  }
+
+  function setGraph(open) {
+    $("graph-card").hidden = !open;
+    $("graph-btn").setAttribute("aria-expanded", open);
+    if (!open) { graphPin = graphHover = null; clearMapMarks(); return; }
+    if (currentRun) {
+      G = null; renderGraph();
+      loadDetail(currentRun).then((d) => { currentDetail = d; refreshGraph(d, currentRun); });
+      $("graph-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   }
 
   // ---------- rename (sends the new name to Garmin via a GitHub Actions run) ----------
@@ -449,7 +673,7 @@
         <tbody>${laps.map((l, i) => {
           const p = paces[i];
           const fast = p === fastest && laps.length > 1 && (proper(i) || !full.length);
-          return `<tr class="${fast ? "fast" : ""}">
+          return `<tr class="${fast ? "fast" : ""}${graphLapSel === i ? " lap-sel" : ""}" data-lap="${i}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
             <td>${fmtDur(timeMode === "lap" ? l.secs : cum[i])}</td>
@@ -487,6 +711,39 @@
     </tr></tfoot>`;
   }
 
+  // Corrections shared by Laps and Graph: scale recorded distance to the run's corrected total
+  // (treadmill calibration / edits), and stretch whole-second timings to Garmin's exact total.
+  function runScales(detail, run) {
+    const recordedKm = detail.s && detail.s.d ? detail.s.d.reduce((a, v) => a + v, 0) / 1000
+      : (detail.laps || []).reduce((a, l) => a + (l.km || 0), 0);
+    const scale = recordedKm > 0.1 && run.km > 0 && Math.abs(run.km / recordedKm - 1) > 0.01 ? run.km / recordedKm : 1;
+    const seriesS = detail.s && detail.s.t ? detail.s.t.reduce((a, v) => a + v, 0) : 0;
+    const tscale = run.secs && seriesS && Math.abs(run.secs / seriesS - 1) < 0.02 ? run.secs / seriesS : 1;
+    return { recordedKm, scale, tscale };
+  }
+
+  // Where each lap starts and ends (metres along the run), matching what the Laps card shows:
+  // watch laps, or the chosen Auto Laps split.
+  function lapRanges(detail, run) {
+    const { scale } = runScales(detail, run);
+    const series = detail.s && detail.s.d && detail.s.d.length > 1 ? detail.s : null;
+    const watch = detail.laps || [];
+    const total = series ? series.d.reduce((a, v) => a + v, 0) * scale : run.km * 1000;
+    if (series && (lapsMode === "auto" || !watch.length)) {
+      const out = [];
+      for (let k = 0, a = 0; a < total - 10; k++, a = k * autoSplit) {
+        let b = Math.min(a + autoSplit, total);
+        if (total - b < 10) b = total;
+        out.push([a, b]);
+      }
+      return out;
+    }
+    let at = 0;
+    const out = watch.map((l) => { const a = at; at += l.km * 1000 * scale; return [a, at]; });
+    if (out.length) out[out.length - 1][1] = Math.max(out[out.length - 1][1], total);
+    return out;
+  }
+
   function renderLaps(detail, run) {
     const body = $("laps-body");
     $("laps-title").textContent = `Laps · ${run.name}`;
@@ -494,9 +751,7 @@
 
     // If the run's distance was corrected after recording (treadmill calibration, or edited in
     // Garmin Connect), the recorded data and laps still hold the old distance: scale them to match.
-    const recordedKm = detail.s && detail.s.d ? detail.s.d.reduce((a, v) => a + v, 0) / 1000
-      : (detail.laps || []).reduce((a, l) => a + (l.km || 0), 0);
-    const scale = recordedKm > 0.1 && run.km > 0 && Math.abs(run.km / recordedKm - 1) > 0.01 ? run.km / recordedKm : 1;
+    const { recordedKm, scale } = runScales(detail, run);
     const corrected = scale !== 1
       ? `<span class="laps-note corrected">Distances adjusted to the corrected total of ${fmtKm(run.km, 2)} km (recorded as ${fmtKm(recordedKm, 2)} km).</span>`
       : "";
@@ -515,14 +770,13 @@
           ${series ? "" : (watch.length === 1 ? "<br>Auto Laps will be available once this run's detailed data has synced." : "")}</span>
         </div>`;
       const btn = $("auto-laps-btn");
-      if (btn) btn.onclick = () => { lapsMode = "auto"; renderLaps(detail, run); };
+      if (btn) btn.onclick = () => { lapsMode = "auto"; graphLapSel = null; renderLaps(detail, run); };
       wireTimeToggle(body, () => renderLaps(detail, run));
+      afterLaps(detail, run);
       return;
     }
 
-    // Saved timings are whole seconds and can end a second or two short of Garmin's total: stretch them to match.
-    const seriesS = series.t.reduce((a, v) => a + v, 0);
-    const tscale = run.secs && seriesS && Math.abs(run.secs / seriesS - 1) < 0.02 ? run.secs / seriesS : 1;
+    const { tscale } = runScales(detail, run);
     const laps = autoLaps(series, autoSplit, scale, tscale);
     // The leftover at the end counts like any lap, unless it's a scrap under 200 m (too short for a reliable pace).
     const partialLast = laps.length > 1 && laps[laps.length - 1].km < 0.2;
@@ -541,12 +795,25 @@
       </div>`;
     body.querySelectorAll(".split-seg button").forEach((b) => b.onclick = () => {
       autoSplit = +b.dataset.v;
+      graphLapSel = null;
       try { localStorage.setItem("auto-split", autoSplit); } catch (_) {}
       renderLaps(detail, run);
     });
     const back = $("watch-laps-btn");
-    if (back) back.onclick = () => { lapsMode = "watch"; renderLaps(detail, run); };
+    if (back) back.onclick = () => { lapsMode = "watch"; graphLapSel = null; renderLaps(detail, run); };
     wireTimeToggle(body, () => renderLaps(detail, run));
+    afterLaps(detail, run);
+  }
+
+  // After the Laps table is drawn: tap a row to highlight that lap on the graph and map; keep the graph's lap lines in step.
+  function afterLaps(detail, run) {
+    $("laps-body").querySelectorAll("tbody tr[data-lap]").forEach((tr) => tr.addEventListener("click", () => {
+      const i = +tr.dataset.lap;
+      graphLapSel = graphLapSel === i ? null : i;
+      $("laps-body").querySelectorAll("tbody tr[data-lap]").forEach((r) => r.classList.toggle("lap-sel", +r.dataset.lap === graphLapSel));
+      refreshGraph(detail, run);
+    }));
+    refreshGraph(detail, run);
   }
 
   // ---------- this week ----------
@@ -995,6 +1262,7 @@
     const css = getComputedStyle(root);
     const tc = $("theme-color"); if (tc) tc.setAttribute("content", css.getPropertyValue("--bg").trim());
     if (routeLayer) routeLayer.setStyle({ color: css.getPropertyValue("--accent").trim() });
+    if (typeof drawMapMarks === "function" && G) drawMapMarks();
     document.querySelectorAll("#pref-mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === mode));
     document.querySelectorAll("#pref-accent .swatch").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === accent));
   }
@@ -1049,6 +1317,21 @@
     $("back-latest").addEventListener("click", () => { showRun(RUNS[0], true); backToLatestWeek(); });
     $("week-back").addEventListener("click", backToLatestWeek);
     $("laps-btn").addEventListener("click", () => setLaps(!lapsOpen()));
+    $("graph-btn").addEventListener("click", () => setGraph(!graphOpen()));
+    $("graph-close").addEventListener("click", () => setGraph(false));
+    $("graph-toggles").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b || b.disabled) return;
+      const m = b.dataset.m;
+      const next = graphOn.includes(m) ? graphOn.filter((x) => x !== m) : [...graphOn, m];
+      if (!next.some((x) => G && G.has[x])) return;      // keep at least one chart showing
+      graphOn = next;
+      try { localStorage.setItem("graph-metrics", graphOn.join(",")); } catch (_) {}
+      renderGraph();
+    });
+    if (window.ResizeObserver) {
+      let lastW = 0;
+      new ResizeObserver((es) => { const w = Math.round(es[0].contentRect.width); if (w !== lastW && graphOpen()) { lastW = w; renderGraph(); } }).observe($("graph-wrap"));
+    }
     $("recent").addEventListener("click", (e) => {
       const li = e.target.closest("li[data-id]");
       if (!li) return;
