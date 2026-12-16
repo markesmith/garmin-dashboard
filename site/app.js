@@ -584,7 +584,7 @@
       <div class="day${i === todayIdx ? " today" : ""}${km ? " has-run" : ""}" data-i="${i}"${km ? ` role="button" tabindex="0" aria-label="${DAYS[i]} ${dm(addDays(mon, i))}: ${km.toFixed(1)} km"` : ""}>
         <span class="v">${km ? km.toFixed(1) : ""}</span>
         <div class="col"><div class="b${km ? "" : " zero"}${perDayN[i] > 1 ? " multi" : ""}" style="height:${(km / max) * 100}%">${perDayN[i] > 1 ? `<span class="n" title="${perDayN[i]} runs">${perDayN[i]}</span>` : ""}</div></div>
-        ${DAYS[i].slice(0, 1)}
+        <span class="dl">${DAYS[i]}</span><span class="ds">${DAYS[i].slice(0, 1)}</span>
       </div>`).join("");
 
     // Tap a day: show its run at the top; if there were several, also list them in the runs card.

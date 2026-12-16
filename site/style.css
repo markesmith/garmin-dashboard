@@ -385,3 +385,8 @@ button.sync-chip:hover { color: var(--ink); }
 
 /* week card showing a past week picked in the Volume chart */
 .week-card.past-week #week-title { color: var(--accent); }
+
+/* week day bars: same width as the Volume bars; three-letter day names on desktop */
+.day .b { width: 78%; max-width: 46px; }
+.day .dl { display: none; }
+@media (min-width: 720px) { .day .dl { display: inline; } .day .ds { display: none; } }
