@@ -385,7 +385,8 @@
     if (!G || !G.view) return;
     const { X, scales, shown, SH, GAP, H, AX } = G.view;
     // selected stretch: shaded on every strip
-    if (gs) gs.innerHTML = graphSel ? shown.map((k, n) => `<rect class="g-lapsel" x="${X(graphSel.a)}" y="${n * (SH + GAP)}" width="${Math.max(1, X(graphSel.b) - X(graphSel.a))}" height="${SH}"/>`).join("") : "";
+    // one block from the top strip to the bottom one, gaps included, so it reads as a single fill
+    if (gs) gs.innerHTML = graphSel ? `<rect class="g-lapsel" x="${X(graphSel.a)}" y="0" width="${Math.max(1, X(graphSel.b) - X(graphSel.a))}" height="${shown.length * SH + (shown.length - 1) * GAP}"/>` : "";
     let m = "", text = "";
     const markAt = (d, tag) => {                           // marker line + a dot on each strip, as for a single pin
       const i = idxAt(G.D, d), px = X(G.D[i]);
