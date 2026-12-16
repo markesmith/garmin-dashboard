@@ -566,6 +566,7 @@
 
     $("week-title").textContent = isCurrent ? "This week" : `Week ${isoWeek(mon)}`;
     $("week-card").classList.toggle("past-week", !isCurrent);
+    $("week-back").hidden = isCurrent;
     $("week-range").textContent = `${dm(mon)} – ${dm(sun)}${mon.getFullYear() !== today.getFullYear() ? " " + sun.getFullYear() : ""}`;
     $("week-km").textContent = fmtKm(s.km);
     let sub = `${s.n} run${s.n === 1 ? "" : "s"} · ${fmtDur(s.secs) === "—" ? "0:00" : fmtDur(s.secs)}`;
@@ -1038,7 +1039,15 @@
     if (window.L) initMap();
 
     if (RUNS.length) showRun(RUNS[0], true);
-    $("back-latest").addEventListener("click", () => showRun(RUNS[0], true));
+    // Back to the current week: drop the weekly bar pick and its list, show This week again.
+    const backToLatestWeek = () => {
+      if (!weekMon || +weekMon === +mondayOf(new Date())) return;
+      clearBarSel();
+      renderWeek(new Date());
+      renderRecent(new Date());
+    };
+    $("back-latest").addEventListener("click", () => { showRun(RUNS[0], true); backToLatestWeek(); });
+    $("week-back").addEventListener("click", backToLatestWeek);
     $("laps-btn").addEventListener("click", () => setLaps(!lapsOpen()));
     $("recent").addEventListener("click", (e) => {
       const li = e.target.closest("li[data-id]");
