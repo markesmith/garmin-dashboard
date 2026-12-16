@@ -250,7 +250,7 @@
   // distance axis; tap/click pins a marker that stays (with a dot on the map) until tapped away.
   // graphPin: pinned distance (m). graphSel: selected stretch {a, b, lap?} — dragged on the graph or a lap row tapped.
   let G = null, currentDetail = null, graphPin = null, graphSel = null, routePts = null;
-  let mapDot = null, mapLap = null;
+  let mapDot = null, mapLap = null, mapEnds = [];
   const graphOpen = () => !$("graph-card").hidden;
   let graphOn = (() => { try { return (localStorage.getItem("graph-metrics") || "hr,pace,ele").split(","); } catch (_) { return ["hr", "pace", "ele"]; } })();
   const METRICS = {
@@ -387,7 +387,14 @@
     // selected stretch: shaded on every strip
     if (gs) gs.innerHTML = graphSel ? shown.map((k, n) => `<rect class="g-lapsel" x="${X(graphSel.a)}" y="${n * (SH + GAP)}" width="${Math.max(1, X(graphSel.b) - X(graphSel.a))}" height="${SH}"/>`).join("") : "";
     let m = "", text = "";
+    const markAt = (d) => {                                // marker line + a dot on each strip, as for a single pin
+      const i = idxAt(G.D, d), px = X(G.D[i]);
+      let out = `<line class="g-cursor" x1="${px}" x2="${px}" y1="0" y2="${H - AX}"/>`;
+      shown.forEach((k) => { const v = valAt(scales[k].arr, i); if (v != null) out += `<circle class="g-dot" cx="${px}" cy="${scales[k].Y(v)}" r="4"/>`; });
+      return out;
+    };
     if (graphSel) {
+      m = markAt(graphSel.a) + markAt(graphSel.b);
       const st = stretchStats(graphSel.a, graphSel.b);
       const parts = [`<b>${graphSel.lap != null ? `Lap ${graphSel.lap + 1} · ` : ""}${(graphSel.a / 1000).toFixed(2)}–${(graphSel.b / 1000).toFixed(2)} km</b>`,
         `${(st.dist / 1000).toFixed(2)} km`, fmtDur(st.secs), `${fmtPace(st.secs, st.dist / 1000)} /km`];
@@ -395,9 +402,8 @@
       if (st.up != null) parts.push(`↑${st.up} m ↓${st.down} m`);
       text = parts.join(" · ");
     } else if (graphPin != null) {
-      const i = idxAt(G.D, graphPin), px = X(G.D[i]);
-      m = `<line class="g-cursor" x1="${px}" x2="${px}" y1="0" y2="${H - AX}"/>`;
-      shown.forEach((k) => { const v = valAt(scales[k].arr, i); if (v != null) m += `<circle class="g-dot" cx="${px}" cy="${scales[k].Y(v)}" r="4"/>`; });
+      const i = idxAt(G.D, graphPin);
+      m = markAt(graphPin);
       const parts = [`<b>${(G.D[i] / 1000).toFixed(2)} km</b>`, fmtDur(G.T[i])];
       ["hr", "pace", "ele"].forEach((k) => {
         if (!G.has[k]) return;
@@ -479,6 +485,7 @@
   function clearMapMarks() {
     if (mapDot) { mapDot.remove(); mapDot = null; }
     if (mapLap) { mapLap.remove(); mapLap = null; }
+    mapEnds.forEach((m) => m.remove()); mapEnds = [];
     if (routeLayer) routeLayer.setStyle({ opacity: 0.95 });
   }
   function drawMapMarks() {
@@ -487,7 +494,11 @@
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
     if (graphSel) {
       const seg = routeSlice(graphSel.a, graphSel.b);
-      if (seg) { routeLayer.setStyle({ opacity: 0.35 }); mapLap = L.polyline(seg, { color: accent, weight: 6, opacity: 1 }).addTo(map); }
+      if (seg) {
+        routeLayer.setStyle({ opacity: 0.35 });
+        mapLap = L.polyline(seg, { color: accent, weight: 6, opacity: 1 }).addTo(map);
+        mapEnds = [seg[0], seg[seg.length - 1]].map((ll) => L.circleMarker(ll, { radius: 6, color: accent, weight: 3, fillColor: "#fff", fillOpacity: 1 }).addTo(map));
+      }
     }
     const x = graphSel ? null : graphPin;
     if (x != null) {
