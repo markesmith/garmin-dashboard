@@ -590,7 +590,7 @@
     // Tap a day: show its run at the top; if there were several, also list them in the runs card.
     const pick = (i) => {
       const d = addDays(mon, i);
-      const runs = inRange(week, d, addDays(d, 1));
+      const runs = inRange(week, d, addDays(d, 1)).sort((a, b) => a.date - b.date);   // first run of the day first (1/3)
       if (!runs.length) return;
       clearSearchBox();
       if (isCurrent) clearBarSel();                // a picked past week stays on screen while you look at its days
