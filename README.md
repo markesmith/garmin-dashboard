@@ -10,7 +10,7 @@ A clean, phone-friendly page that shows only the running numbers that matter, pu
 - **Recent runs**: the last 10 days, or the runs from the bar you tapped. Tap a run to show it at the top.
 - **Search**: type any mix of run-name words, weekdays (`sat`), months (`feb`), years (`2023`), dates (`31/1/2023` or `31 jan 2023`) and distances (`>20`, `10-15`). Every term must match, e.g. `session sat 2024`. Month, weekday and year words also match run names that contain them.
 - **Laps**: split time, pace, average and max HR, and min and max elevation for each lap of the selected run.
-- **Graph**: heart rate, pace and elevation over the distance of the run, with lap boundaries. Tap the graph to pin a point (shown on the map too); tap a lap in the Laps table to highlight it on the graph and map.
+- **Graph**: heart rate, pace and elevation over the distance of the run, with lap boundaries. Tap the graph to pin a point (shown on the map too), or drag across it to select a stretch and see its distance, time, pace, HR and climb. Drag a marker dot to move the pin, or either end of a selection to resize it. Tap a lap in the Laps table to highlight it on the graph and map.
 - **Auto Laps**: for runs recorded with auto-lap off, splits the run every 400 m, 0.5 km, 1 km, 1 mile, 2 km or 5 km. Pace, HR and elevation are worked out for each split.
 
 ## Settings

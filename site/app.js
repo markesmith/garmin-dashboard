@@ -387,14 +387,14 @@
     // selected stretch: shaded on every strip
     if (gs) gs.innerHTML = graphSel ? shown.map((k, n) => `<rect class="g-lapsel" x="${X(graphSel.a)}" y="${n * (SH + GAP)}" width="${Math.max(1, X(graphSel.b) - X(graphSel.a))}" height="${SH}"/>`).join("") : "";
     let m = "", text = "";
-    const markAt = (d) => {                                // marker line + a dot on each strip, as for a single pin
+    const markAt = (d, tag) => {                           // marker line + a dot on each strip, as for a single pin
       const i = idxAt(G.D, d), px = X(G.D[i]);
       let out = `<line class="g-cursor" x1="${px}" x2="${px}" y1="0" y2="${H - AX}"/>`;
-      shown.forEach((k) => { const v = valAt(scales[k].arr, i); if (v != null) out += `<circle class="g-dot" cx="${px}" cy="${scales[k].Y(v)}" r="4"/>`; });
+      shown.forEach((k) => { const v = valAt(scales[k].arr, i); if (v != null) out += `<circle class="g-dot" data-m="${tag}" cx="${px}" cy="${scales[k].Y(v)}" r="4"/>`; });
       return out;
     };
     if (graphSel) {
-      m = markAt(graphSel.a) + markAt(graphSel.b);
+      m = markAt(graphSel.a, "a") + markAt(graphSel.b, "b");
       const st = stretchStats(graphSel.a, graphSel.b);
       const parts = [`<b>${graphSel.lap != null ? `Lap ${graphSel.lap + 1} · ` : ""}${(graphSel.a / 1000).toFixed(2)}–${(graphSel.b / 1000).toFixed(2)} km</b>`,
         `${(st.dist / 1000).toFixed(2)} km`, fmtDur(st.secs), `${fmtPace(st.secs, st.dist / 1000)} /km`];
@@ -403,7 +403,7 @@
       text = parts.join(" · ");
     } else if (graphPin != null) {
       const i = idxAt(G.D, graphPin);
-      m = markAt(graphPin);
+      m = markAt(graphPin, "pin");
       const parts = [`<b>${(G.D[i] / 1000).toFixed(2)} km</b>`, fmtDur(G.T[i])];
       ["hr", "pace", "ele"].forEach((k) => {
         if (!G.has[k]) return;
@@ -426,12 +426,35 @@
       return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * G.total;
     };
     let down = null;                                  // { d, x } where the press started
+    // a press on (or close to) a marker dot grabs that marker: the pin moves, a selection end resizes
+    const grabAt = (e) => {
+      const reach = e.pointerType === "mouse" ? 10 : 22;
+      let best = null, bestD = reach;
+      document.querySelectorAll("#g-marker .g-dot").forEach((c) => {
+        const r = c.getBoundingClientRect();
+        const dist = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+        if (dist <= bestD) { bestD = dist; best = c.dataset.m; }
+      });
+      return best;
+    };
+    let mapQueued = false;
+    const mapSoon = () => { if (mapQueued) return; mapQueued = true; requestAnimationFrame(() => { mapQueued = false; drawMapMarks(); }); };
     hit.addEventListener("pointerdown", (e) => {
-      down = { d: toD(e), x: e.clientX, sel: false };
+      const g = grabAt(e);
+      down = { d: toD(e), x: e.clientX, sel: false, grab: g, fixed: g === "a" ? graphSel.b : g === "b" ? graphSel.a : null };
       try { hit.setPointerCapture(e.pointerId); } catch (_) {}
     });
     hit.addEventListener("pointermove", (e) => {
-      if (!down) return;
+      if (!down) { hit.style.cursor = e.pointerType === "mouse" && grabAt(e) ? "ew-resize" : ""; return; }
+      if (down.grab) {                                 // moving a grabbed marker
+        if (!down.sel && Math.abs(e.clientX - down.x) < 3) return;
+        down.sel = true;
+        const d = toD(e);
+        if (down.grab === "pin") graphPin = d;
+        else { graphSel = { a: Math.min(down.fixed, d), b: Math.max(down.fixed, d) }; markLapRows(); }
+        drawMarker(); mapSoon();
+        return;
+      }
       if (!down.sel && Math.abs(e.clientX - down.x) < 8) return;   // small wobble is still a tap
       down.sel = true;
       const d = toD(e);
@@ -442,7 +465,10 @@
     });
     const end = (e) => {
       if (!down) return;
-      if (!down.sel) { graphPin = down.d; graphSel = null; markLapRows(); }
+      if (down.grab && down.sel) {                     // finished moving a marker
+        if (graphSel && graphSel.b - graphSel.a < 20) graphSel = null;
+      } else if (down.grab === "pin") { /* tapped the pin itself: leave it where it is */ }
+      else if (!down.sel) { graphPin = down.d; graphSel = null; markLapRows(); }
       else if (graphSel && graphSel.b - graphSel.a < 20) graphSel = null;   // too short to mean anything
       down = null;
       drawMarker(); drawMapMarks();
