@@ -427,3 +427,8 @@ button.sync-chip:hover { color: var(--ink); }
 #g-hit { cursor: crosshair; touch-action: pan-y; }
 .laps tbody tr[data-lap] { cursor: pointer; }
 .laps tbody tr.lap-sel td { background: var(--accent-soft); }
+
+/* graph toggles: separate pills with space between (like Laps / Graph) */
+.graph-toggles { background: none; padding: 0; gap: 8px; }
+.graph-toggles button { background: var(--track); color: var(--ink); border-radius: 999px; padding: 6px 14px; min-height: 34px; font-weight: 600; }
+.graph-toggles button.on { background: var(--accent); color: #fff; }
