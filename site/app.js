@@ -252,6 +252,7 @@
   let G = null, currentDetail = null, graphPin = null, graphSel = null, routePts = null;
   let mapDot = null, mapLap = null, mapEnds = [];
   const graphOpen = () => !$("graph-card").hidden;
+  let graphAvg = (() => { try { return localStorage.getItem("graph-avg") === "1"; } catch (_) { return false; } })();
   let graphOn = (() => { try { return (localStorage.getItem("graph-metrics") || "hr,pace,ele").split(","); } catch (_) { return ["hr", "pace", "ele"]; } })();
   const METRICS = {
     hr: { label: "HR", unit: "bpm", fmt: (v) => Math.round(v) },
@@ -280,7 +281,35 @@
     });
     const Hc = H ? H.map((v) => (v ? v : null)) : null;
     const has = { hr: !!(Hc && Hc.some((v) => v)), pace: P.some((v) => v != null), ele: !!(E && E.some((v) => v != null)) };
-    return { D, T, P, H: Hc, E, has, total: D[n - 1], laps: lapRanges(detail, run) };
+    // drawn lines: pace and elevation get a gentle Gaussian smooth over distance (pace's median filter leaves
+    // flat steps, and elevation is saved in whole metres). Figures for stretches still use the raw values.
+    const Ps = smoothBy(D, P, 45), Es = E ? smoothBy(D, E, 35) : null;
+    // whole-run averages for the Avg lines: HR and pace match the run card; elevation is the distance-weighted mean
+    let es = 0, ed = 0, hs = 0, ht = 0;
+    for (let i = 1; i < n; i++) {
+      const dd = D[i] - D[i - 1], dt = T[i] - T[i - 1];
+      if (E && E[i] != null && E[i - 1] != null) { es += (E[i] + E[i - 1]) / 2 * dd; ed += dd; }
+      if (Hc && Hc[i]) { hs += Hc[i] * dt; ht += dt; }
+    }
+    const avg = {
+      hr: run && run.hr ? run.hr : ht ? hs / ht : null,
+      pace: run && run.secs && run.km ? run.secs / run.km : null,
+      ele: ed ? es / ed : null,
+    };
+    return { D, T, P, Ps, H: Hc, E, Es, has, avg, total: D[n - 1], laps: lapRanges(detail, run) };
+  }
+
+  // Gaussian smooth of arr over distance D (sigma in metres); never bridges a gap (null) in the data
+  function smoothBy(D, arr, sigma) {
+    const n = arr.length, out = new Array(n).fill(null), reach = 3 * sigma, k2 = 2 * sigma * sigma;
+    for (let i = 0; i < n; i++) {
+      if (arr[i] == null) continue;
+      let sw = 1, sv = arr[i];
+      for (let j = i - 1; j >= 0 && arr[j] != null && D[i] - D[j] <= reach; j--) { const w = Math.exp(-((D[i] - D[j]) ** 2) / k2); sw += w; sv += w * arr[j]; }
+      for (let j = i + 1; j < n && arr[j] != null && D[j] - D[i] <= reach; j++) { const w = Math.exp(-((D[j] - D[i]) ** 2) / k2); sw += w; sv += w * arr[j]; }
+      out[i] = sv / sw;
+    }
+    return out;
   }
 
   const pct = (arr, q) => { const a = arr.filter((v) => v != null).sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))] : null; };
@@ -296,7 +325,9 @@
 
   function renderGraph() {
     const wrap = $("graph-wrap");
-    document.querySelectorAll("#graph-toggles button").forEach((b) => {
+    const ab = $("graph-avg");
+    ab.disabled = !G; ab.classList.toggle("on", !!G && graphAvg); ab.setAttribute("aria-pressed", graphAvg);
+    document.querySelectorAll("#graph-toggles button[data-m]").forEach((b) => {
       const m = b.dataset.m;
       b.disabled = !G || !G.has[m];
       b.classList.toggle("on", !!G && G.has[m] && graphOn.includes(m));
@@ -316,8 +347,9 @@
       if (G.laps.length > 1) G.laps.slice(1).forEach(([a]) => { svg += `<line class="g-lapline" x1="${X(a)}" x2="${X(a)}" y1="${top}" y2="${top + SH}"/>`; });
     });
     const scales = {};
+    let avgSvg = "", nameSvg = "";
     shown.forEach((m, k) => {
-      const arr = m === "hr" ? G.H : m === "pace" ? G.P : G.E;
+      const arr = m === "hr" ? G.H : m === "pace" ? G.Ps : G.Es;
       let lo = pct(arr, m === "pace" ? 0.03 : 0), hi = pct(arr, m === "pace" ? 0.97 : 1);
       const padv = Math.max((hi - lo) * 0.1, m === "ele" ? 3 : m === "pace" ? 5 : 2);
       lo -= padv; hi += padv;
@@ -337,11 +369,17 @@
       svg += `<line class="g-base" x1="${PL}" x2="${W - PR}" y1="${top + SH}" y2="${top + SH}"/>`;
       const f = METRICS[m].fmt;
       const topV = METRICS[m].invert ? lo : hi, botV = METRICS[m].invert ? hi : lo;
-      svg += `<text class="g-name" x="${PL + 6}" y="${top + 13}">${METRICS[m].label}</text>`;
+      nameSvg += `<text class="g-name" x="${PL + 6}" y="${top + 13}">${METRICS[m].label}</text>`;
       svg += `<text class="g-tick" x="${PL - 6}" y="${top + 10}" text-anchor="end">${f(topV)}</text>`;
       svg += `<text class="g-tick" x="${PL - 6}" y="${top + SH}" text-anchor="end">${f(botV)}</text>`;
+      if (graphAvg && G.avg[m] != null) {
+        const ya = Y(G.avg[m]).toFixed(1), below = ya - top < 26;   // label goes under the line near the strip top
+        avgSvg += `<line class="g-avg" x1="${PL}" x2="${W - PR}" y1="${ya}" y2="${ya}"/>`;
+        avgSvg += `<text class="g-avgtxt" x="${W - PR - 4}" y="${below ? +ya + 12 : ya - 4}" text-anchor="end">avg ${f(G.avg[m])}</text>`;
+      }
     });
     svg += `<g id="g-sel"></g>`;                     // selected stretch: a see-through tint over the strips
+    svg += avgSvg + nameSvg;                         // average lines sit above the tint so a selection never hides them
     // distance axis
     const km = G.total / 1000, steps = [0.5, 1, 2, 5, 10, 20];
     const step = steps.find((s) => km / s <= (wide ? 12 : 6)) || 50;
@@ -408,7 +446,7 @@
       const parts = [`<b>${(G.D[i] / 1000).toFixed(2)} km</b>`, fmtDur(G.T[i])];
       ["hr", "pace", "ele"].forEach((k) => {
         if (!G.has[k]) return;
-        const v = valAt(k === "hr" ? G.H : k === "pace" ? G.P : G.E, i);
+        const v = valAt(k === "hr" ? G.H : k === "pace" ? G.Ps : G.Es, i);
         if (v != null) parts.push(`${METRICS[k].fmt(v)} ${METRICS[k].unit}`);
       });
       text = parts.join(" · ");
@@ -1412,6 +1450,11 @@
     $("graph-close").addEventListener("click", () => setGraph(false));
     $("graph-toggles").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b || b.disabled) return;
+      if (b.id === "graph-avg") {
+        graphAvg = !graphAvg;
+        try { localStorage.setItem("graph-avg", graphAvg ? "1" : "0"); } catch (_) {}
+        renderGraph(); return;
+      }
       const m = b.dataset.m;
       const next = graphOn.includes(m) ? graphOn.filter((x) => x !== m) : [...graphOn, m];
       if (!next.some((x) => G && G.has[x])) return;      // keep at least one chart showing
