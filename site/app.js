@@ -299,6 +299,9 @@
     return { D, T, P, Ps, H: Hc, E, Es, has, avg, total: D[n - 1], laps: lapRanges(detail, run) };
   }
 
+  // width of a piece of text in a given CSS font (for sizing the graph's label margin)
+  const textWidth = (font) => { const c = (textWidth.c ||= document.createElement("canvas").getContext("2d")); c.font = font; return (t) => c.measureText(t).width; };
+
   // Gaussian smooth of arr over distance D (sigma in metres); never bridges a gap (null) in the data
   function smoothBy(D, arr, sigma) {
     const n = arr.length, out = new Array(n).fill(null), reach = 3 * sigma, k2 = 2 * sigma * sigma;
@@ -336,7 +339,17 @@
     const shown = ["hr", "pace", "ele"].filter((m) => G.has[m] && graphOn.includes(m));
     const W = Math.max(260, wrap.clientWidth);
     const wide = innerWidth >= 720;
-    const SH = wide ? 120 : 92, GAP = 14, AX = 22, PL = 44, PR = 8;
+    // value ranges first, so the left margin is only as wide as the longest y-axis label
+    const ranges = {};
+    shown.forEach((m) => {
+      const arr = m === "hr" ? G.H : m === "pace" ? G.Ps : G.Es;
+      let lo = pct(arr, m === "pace" ? 0.03 : 0), hi = pct(arr, m === "pace" ? 0.97 : 1);
+      const padv = Math.max((hi - lo) * 0.1, m === "ele" ? 3 : m === "pace" ? 5 : 2);
+      ranges[m] = { arr, lo: lo - padv, hi: hi + padv };
+    });
+    const tw = textWidth("11px " + getComputedStyle(wrap).fontFamily);
+    const labW = Math.max(0, ...shown.flatMap((m) => [METRICS[m].fmt(ranges[m].lo), METRICS[m].fmt(ranges[m].hi)].map((t) => tw(String(t)))));
+    const SH = wide ? 120 : 92, GAP = 14, AX = 22, PL = Math.ceil(labW) + 6, PR = 8;
     const H = shown.length * SH + Math.max(0, shown.length - 1) * GAP + AX;
     const X = (d) => PL + (d / G.total) * (W - PL - PR);
     let svg = "";
@@ -349,10 +362,7 @@
     const scales = {};
     let avgSvg = "", nameSvg = "";
     shown.forEach((m, k) => {
-      const arr = m === "hr" ? G.H : m === "pace" ? G.Ps : G.Es;
-      let lo = pct(arr, m === "pace" ? 0.03 : 0), hi = pct(arr, m === "pace" ? 0.97 : 1);
-      const padv = Math.max((hi - lo) * 0.1, m === "ele" ? 3 : m === "pace" ? 5 : 2);
-      lo -= padv; hi += padv;
+      const { arr, lo, hi } = ranges[m];
       const top = k * (SH + GAP);
       const Y = (v) => { const f = (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo); return METRICS[m].invert ? top + f * SH : top + SH - f * SH; };
       scales[m] = { Y, arr };
@@ -370,8 +380,8 @@
       const f = METRICS[m].fmt;
       const topV = METRICS[m].invert ? lo : hi, botV = METRICS[m].invert ? hi : lo;
       nameSvg += `<text class="g-name" x="${PL + 6}" y="${top + 13}">${METRICS[m].label}</text>`;
-      svg += `<text class="g-tick" x="${PL - 6}" y="${top + 10}" text-anchor="end">${f(topV)}</text>`;
-      svg += `<text class="g-tick" x="${PL - 6}" y="${top + SH}" text-anchor="end">${f(botV)}</text>`;
+      svg += `<text class="g-tick" x="0" y="${top + 10}">${f(topV)}</text>`;
+      svg += `<text class="g-tick" x="0" y="${top + SH}">${f(botV)}</text>`;
       if (graphAvg && G.avg[m] != null) {
         const ya = Y(G.avg[m]).toFixed(1), below = ya - top < 26;   // label goes under the line near the strip top
         avgSvg += `<line class="g-avg" x1="${PL}" x2="${W - PR}" y1="${ya}" y2="${ya}"/>`;
@@ -384,7 +394,7 @@
     const km = G.total / 1000, steps = [0.5, 1, 2, 5, 10, 20];
     const step = steps.find((s) => km / s <= (wide ? 12 : 6)) || 50;
     const yAx = H - 6;
-    for (let t = 0; t <= km + 1e-6; t += step) svg += `<text class="g-tick" x="${X(t * 1000)}" y="${yAx}" text-anchor="${t === 0 ? "start" : "middle"}">${t === 0 ? "0" : (step < 1 ? t.toFixed(1) : t)}${t === 0 ? "" : " km"}</text>`;
+    for (let t = 0; t <= km + 1e-6; t += step) svg += `<text class="g-tick" x="${X(t * 1000) > W - 22 ? W : X(t * 1000)}" y="${yAx}" text-anchor="${t === 0 ? "start" : X(t * 1000) > W - 22 ? "end" : "middle"}">${t === 0 ? "0" : (step < 1 ? t.toFixed(1) : t)}${t === 0 ? "" : " km"}</text>`;
     svg += `<g id="g-marker"></g><rect id="g-hit" x="${PL}" y="0" width="${W - PL - PR}" height="${H - AX}" fill="transparent"/>`;
     wrap.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heart rate, pace and elevation over distance">${svg}</svg>`;
     G.view = { X, scales, shown, SH, GAP, PL, PR, W, H, AX };
