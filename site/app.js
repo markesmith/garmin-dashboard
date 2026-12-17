@@ -1046,6 +1046,12 @@
     const bars = $("bars");
     // The selected period (the current one by default): period and runs, then a small grid of stats
     // that replaces the old Averages card — totals and averages for any bar you pick.
+    // total time: h:mm:ss up to 99 hours, then hours and minutes (seconds are noise over a year)
+    const totalTime = (secs) => {
+      const s = Math.round(secs), h = Math.floor(s / 3600);
+      if (h < 100) return fmtDur(s);
+      return `${h}<span class="unit">h</span> ${Math.floor((s % 3600) / 60)}<span class="unit">m</span>`;
+    };
     const detail = (b) => {
       const cell = (v, unit, label) => `<div><span class="mid">${v}</span>${unit ? `<span class="unit">${unit}</span>` : ""}<label>${label}</label></div>`;
       const weeks = (() => {
@@ -1056,7 +1062,8 @@
       return `<div class="vol-title"><b>${b.title}</b> · ${b.n} run${b.n === 1 ? "" : "s"}</div>
         <div class="vol-stats">
           ${cell(b.km.toFixed(1), "km", "Distance")}
-          ${mode === "week" ? cell(b.n ? fmtDur(b.secs) : "—", "", "Time") : cell(weeks > 0 ? (b.km / weeks).toFixed(1) : "—", "km", "Avg / week")}
+          ${cell(b.n ? totalTime(b.secs) : "—", "", "Time")}
+          ${mode === "week" ? "" : cell(weeks > 0 ? (b.km / weeks).toFixed(1) : "—", "km", "Avg / week")}
           ${cell(b.n ? (b.km / b.n).toFixed(1) : "—", "km", "Avg / run")}
           ${cell(b.n ? fmtPace(b.secs, b.km) : "—", "/km", "Avg pace")}
           ${cell(b.hr ? Math.round(b.hr) : "—", "bpm", "Avg HR")}

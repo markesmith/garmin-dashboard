@@ -350,7 +350,7 @@ button.sync-chip:hover { color: var(--ink); }
 .vol-detail { min-height: 0 !important; line-height: 1.4; margin-bottom: 14px; }
 .vol-title { font-size: 14px; color: var(--ink-2); margin-bottom: 8px; }
 .vol-title b { color: var(--ink); }
-.vol-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 14px; }
+.vol-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 14px; }
 .vol-stats .mid { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .vol-stats label { white-space: nowrap; }
 @media (max-width: 600px) { .vol-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

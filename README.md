@@ -6,7 +6,7 @@ A clean, phone-friendly page that shows only the running numbers that matter, pu
 
 - **Latest run**: distance, average pace, average HR and a route map
 - **This week** (Mon–Sun): total km, with a day-by-day strip
-- **Volume**: bar chart with km above each bar and week numbers, by week, month or year, with distance, time or km per week, average distance per run, average pace and average HR for the selected period. Tap a bar to see that period's stats and list its runs.
+- **Volume**: bar chart with km above each bar and week numbers, by week, month or year, with distance, total time, km per week (months and years), average distance per run, average pace and average HR for the selected period. Tap a bar to see that period's stats and list its runs.
 - **Recent runs**: the last 10 days, or the runs from the bar you tapped. Tap a run to show it at the top.
 - **Search**: type any mix of run-name words, weekdays (`sat`), months (`feb`), years (`2023`), dates (`31/1/2023` or `31 jan 2023`) and distances (`>20`, `10-15`). Every term must match, e.g. `session sat 2024`. Month, weekday and year words also match run names that contain them.
 - **Laps**: split time, pace, average and max HR, and min and max elevation for each lap of the selected run.
