@@ -379,7 +379,7 @@
       svg += `<line class="g-base" x1="${PL}" x2="${W - PR}" y1="${top + SH}" y2="${top + SH}"/>`;
       const f = METRICS[m].fmt;
       const topV = METRICS[m].invert ? lo : hi, botV = METRICS[m].invert ? hi : lo;
-      nameSvg += `<text class="g-name" x="${PL + 6}" y="${top + 13}">${METRICS[m].label}</text>`;
+      nameSvg += `<text class="g-name" x="${PL + 6}" y="${top + 10}">${METRICS[m].label}</text>`;
       svg += `<text class="g-tick" x="0" y="${top + 10}">${f(topV)}</text>`;
       svg += `<text class="g-tick" x="0" y="${top + SH}">${f(botV)}</text>`;
       if (graphAvg && G.avg[m] != null) {
