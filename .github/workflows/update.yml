@@ -15,10 +15,6 @@ on:
         description: "Rename: Garmin activity id (used by the dashboard's rename button)"
         type: string
         default: ""
-      lap_probe:
-        description: "Diagnostic: run ids to log lap types for"
-        required: false
-        default: ""
       rename_name:
         description: "Rename: new name"
         type: string
@@ -66,7 +62,6 @@ jobs:
           FULL_REFRESH: ${{ inputs.full_refresh }}
           RENAME_ID: ${{ inputs.rename_id }}
           RENAME_NAME: ${{ inputs.rename_name }}
-          LAP_PROBE: ${{ inputs.lap_probe }}
           PREVIOUS_DATA_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data.json
           PRIVACY_TRIM_M: ${{ vars.PRIVACY_TRIM_M || '200' }}
           BACKFILL_PER_SYNC: ${{ vars.BACKFILL_PER_SYNC || '15' }}

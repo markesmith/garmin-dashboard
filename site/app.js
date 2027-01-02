@@ -445,7 +445,7 @@
     if (graphSel) {
       m = markAt(graphSel.a, "a") + markAt(graphSel.b, "b");
       const st = stretchStats(graphSel.a, graphSel.b);
-      const parts = [`<b>${graphSel.lap != null ? `Lap ${graphSel.lap + 1} · ` : ""}${(graphSel.a / 1000).toFixed(2)}–${(graphSel.b / 1000).toFixed(2)} km</b>`,
+      const parts = [`<b>${graphSel.lap != null ? `${graphSel.name || "Lap"} ${graphSel.lap + 1} · ` : ""}${(graphSel.a / 1000).toFixed(2)}–${(graphSel.b / 1000).toFixed(2)} km</b>`,
         `${(st.dist / 1000).toFixed(2)} km`, fmtDur(st.secs), `${fmtPace(st.secs, st.dist / 1000)} /km`];
       if (st.hr) parts.push(`${st.hr} bpm`);
       if (st.up != null) parts.push(`↑${st.up} m ↓${st.down} m`);
@@ -707,6 +707,10 @@
 
   // Auto Laps: split the run every N metres using the distance/time/HR/elevation series.
   let lapsMode = "watch";
+  // Interval runs: Garmin's grouping of the laps into work / rest / warm-up / cool-down, shown as a filter
+  const IVL_KINDS = [["work", "Work"], ["rest", "Rest"], ["warm", "Warm-up"], ["cool", "Cool-down"]];
+  let ivlFilter = (() => { try { return localStorage.getItem("ivl-filter") || "laps"; } catch (_) { return "laps"; } })();
+  let lapRowRanges = null;                                // start/end metres of each row when the table isn't plain laps
   let timeMode = "cum";                                   // Time column: "cum" (elapsed) or "lap" (each lap's own time)
   try { timeMode = localStorage.getItem("lap-time-mode") === "lap" ? "lap" : "cum"; } catch (_) {}
   const timeToggle = (n) => n < 2 ? "" : `
@@ -782,7 +786,7 @@
 
   // partialLast: Auto Laps' leftover final split when it's under 200 m, too short to compare fairly.
   // Every watch lap counts, however short — interval reps are often the fastest laps.
-  function lapsTable(laps, partialLast = false, run = null) {
+  function lapsTable(laps, partialLast = false, run = null, noFast = false) {
     const paces = laps.map((l) => (l.km > 0.02 && l.secs > 0 ? l.secs / l.km : null));
     const proper = (i) => !(partialLast && i === laps.length - 1);
     const full = paces.filter((p, i) => p && proper(i));
@@ -802,7 +806,7 @@
         </tr></thead>
         <tbody>${laps.map((l, i) => {
           const p = paces[i];
-          const fast = p === fastest && laps.length > 1 && (proper(i) || !full.length);
+          const fast = !noFast && p === fastest && laps.length > 1 && (proper(i) || !full.length);
           return `<tr class="${fast ? "fast" : ""}${graphSel && graphSel.lap === i ? " lap-sel" : ""}" data-lap="${i}">
             <td>${l.n}</td>
             <td>${fmtKm(l.km, 2)}<span class="u">km</span></td>
@@ -874,6 +878,22 @@
     return out;
   }
 
+  // Where each interval starts and ends (metres), from its start time and length against the recorded data
+  function ivlRanges(detail, run, rows) {
+    const s = detail.s;
+    if (!s || !s.d || s.d.length < 2) return rows.map(() => null);
+    const { D, T } = decodeSeries(s, runScales(detail, run).scale, 1);
+    const at = (t) => {
+      if (t <= T[0]) return D[0];
+      let lo = 0, hi = T.length - 1;
+      if (t >= T[hi]) return D[hi];
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m; else hi = m; }
+      const f = T[hi] > T[lo] ? (t - T[lo]) / (T[hi] - T[lo]) : 0;
+      return D[lo] + f * (D[hi] - D[lo]);
+    };
+    return rows.map((v) => [at(v.t0), at(v.t0 + (v.el || v.secs))]);
+  }
+
   function renderLaps(detail, run) {
     const body = $("laps-body");
     $("laps-title").textContent = `Laps · ${run.name}`;
@@ -889,9 +909,38 @@
     const series = detail.s && detail.s.d && detail.s.d.length > 1 ? detail.s : null;
     const mode = series && (lapsMode === "auto" || !watch.length) ? "auto" : "watch";
 
+    lapRowRanges = null;
     if (mode === "watch") {
       if (!watch.length) { body.innerHTML = `<div class="laps-note">No lap data for this run.</div>`; return; }
-      body.innerHTML = lapsTable(watch, false, run) + `
+      // interval runs get a filter: all laps, or only Garmin's work / rest / warm-up / cool-down laps
+      const ivl = detail.ivl || [];
+      const kinds = IVL_KINDS.filter(([k]) => ivl.some((v) => v.k === k));
+      const filt = kinds.some(([k]) => k === ivlFilter) ? ivlFilter : "laps";
+      const seg = kinds.length ? `<div class="seg split-seg ivl-seg" role="tablist" aria-label="Show laps">
+          ${[["laps", "All"], ...kinds].map(([k, l]) => `<button data-k="${k}" class="${k === filt ? "on" : ""}">${l}</button>`).join("")}
+        </div>` : "";
+      const wireSeg = () => body.querySelectorAll(".ivl-seg button").forEach((b) => b.onclick = () => {
+        ivlFilter = b.dataset.k;
+        try { localStorage.setItem("ivl-filter", ivlFilter); } catch (_) {}
+        graphSel = null; graphPin = null;
+        renderLaps(detail, run);
+      });
+      if (filt !== "laps") {
+        const rows = ivl.filter((v) => v.k === filt).map((v, i) => ({ ...v, n: i + 1, km: v.km * scale }));
+        const name = IVL_KINDS.find(([k]) => k === filt)[1].toLowerCase();
+        lapRowRanges = ivlRanges(detail, run, rows);
+        body.innerHTML = seg + lapsTable(rows, false, null, filt !== "work") + `
+          <div class="laps-foot">
+            ${timeToggle(rows.length)}
+            ${corrected}
+            <span class="laps-note">${rows.length} ${name} lap${rows.length === 1 ? "" : "s"}, as Garmin grouped them${filt === "work" && rows.length > 1 ? " · fastest highlighted" : ""}${rows.length > 1 ? " · summary covers these laps only" : ""}</span>
+          </div>`;
+        wireSeg();
+        wireTimeToggle(body, () => renderLaps(detail, run));
+        afterLaps(detail, run);
+        return;
+      }
+      body.innerHTML = seg + lapsTable(watch, false, run) + `
         <div class="laps-foot">
           ${series ? `<button class="pill" id="auto-laps-btn">Auto Laps</button>` : ""}
           ${timeToggle(watch.length)}
@@ -899,6 +948,7 @@
           <span class="laps-note">${watch.length} lap${watch.length === 1 ? "" : "s"} from your watch · fastest highlighted
           ${series ? "" : (watch.length === 1 ? "<br>Auto Laps will be available once this run's detailed data has synced." : "")}</span>
         </div>`;
+      wireSeg();
       const btn = $("auto-laps-btn");
       if (btn) btn.onclick = () => { lapsMode = "auto"; graphSel = null; renderLaps(detail, run); };
       wireTimeToggle(body, () => renderLaps(detail, run));
@@ -941,8 +991,9 @@
   function afterLaps(detail, run) {
     $("laps-body").querySelectorAll("tbody tr[data-lap]").forEach((tr) => tr.addEventListener("click", () => {
       const i = +tr.dataset.lap;
-      const R = lapRanges(detail, run)[i];
-      graphSel = graphSel && graphSel.lap === i || !R ? null : { a: R[0], b: R[1], lap: i };
+      const R = (lapRowRanges || lapRanges(detail, run))[i];
+      const kind = lapRowRanges && IVL_KINDS.find(([k]) => k === ivlFilter);
+      graphSel = graphSel && graphSel.lap === i || !R ? null : { a: R[0], b: R[1], lap: i, name: kind ? kind[1] : "Lap" };
       graphPin = null;
       markLapRows();
       refreshGraph(detail, run);

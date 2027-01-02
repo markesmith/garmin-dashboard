@@ -12,6 +12,7 @@ A clean, phone-friendly page that shows only the running numbers that matter, pu
 - **Laps**: split time, pace, average and max HR, and min and max elevation for each lap of the selected run.
 - **Graph**: heart rate, pace and elevation over the distance of the run, with lap boundaries. Tap the graph to pin a point (shown on the map too), or drag across it to select a stretch and see its distance, time, pace, HR and climb. Drag a marker dot to move the pin, or either end of a selection to resize it. Avg adds a dashed line at the run average on each graph. Tap a lap in the Laps table to highlight it on the graph and map.
 - **Auto Laps**: for runs recorded with auto-lap off, splits the run every 400 m, 0.5 km, 1 km, 1 mile, 2 km or 5 km. Pace, HR and elevation are worked out for each split.
+- **Interval filter**: on interval runs the Laps card can show All laps, or just the Work, Rest, Warm-up or Cool-down laps, as Garmin grouped them. The summary row then covers only those laps, and tapping one highlights it on the graph and map.
 
 ## Settings
 

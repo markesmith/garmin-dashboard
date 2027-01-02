@@ -33,6 +33,7 @@ PREVIOUS_DATA_URL = os.getenv("PREVIOUS_DATA_URL", "")     # the live data.json,
 RECENT_DAYS = 42                                          # each sync re-checks this many days (catches edits/deletes)
 FULL_REFRESH_DAYS = 7                                     # ...and re-downloads the whole history this often
 BACKFILL_PER_SYNC = int(os.getenv("BACKFILL_PER_SYNC", "15"))  # older runs given route + laps per sync (2 requests each)
+INTERVALS_PER_SYNC = int(os.getenv("INTERVALS_PER_SYNC", "40"))  # older runs checked for work/rest laps per sync
 WEATHER_PER_SYNC = int(os.getenv("WEATHER_PER_SYNC", "40"))    # older runs given weather per sync (1 request each)
 INDOOR = ("treadmill", "indoor", "virtual")
 PRIVACY_TRIM_M = float(os.getenv("PRIVACY_TRIM_M", "200"))  # hide this many metres at start/end of each route (0 = off)
@@ -277,6 +278,56 @@ def laps_for(g: Garmin, activity_id: int) -> list | None:
     return out or None
 
 
+IVL_KIND = {"INTERVAL_ACTIVE": "work", "INTERVAL_RECOVERY": "rest", "INTERVAL_REST": "rest",
+            "INTERVAL_WARMUP": "warm", "INTERVAL_COOLDOWN": "cool"}
+
+
+def _gmt(t: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat((t or "").replace("Z", "").split(".")[0])
+    except ValueError:
+        return None
+
+
+def needs_intervals(laps: list | None) -> bool:
+    """Only runs with several laps that aren't all even auto laps (1 km / 1 mile) can hold work and rest laps."""
+    if not laps or len(laps) < 2:
+        return False
+    ks = [l.get("km") or 0 for l in laps[:-1]]
+    return not (all(abs(k - 1) < 0.02 for k in ks) or all(abs(k - 1.609) < 0.03 for k in ks))
+
+
+def intervals_for(g: Garmin, activity_id: int, laps: list | None) -> list:
+    """Garmin's own grouping of the laps into work / rest / warm-up / cool-down (its "typed splits", as used by
+    Garmin Connect's interval filter). Empty when the run wasn't an interval session."""
+    if not needs_intervals(laps):
+        return []
+    sp = (g.get_activity_typed_splits(activity_id) or {}).get("splits") or []
+    starts = [t for t in (_gmt(x.get("startTimeGMT")) for x in sp) if t]
+    if not starts:
+        return []
+    t_start = min(starts)
+    out = []
+    for x in sp:
+        kind = IVL_KIND.get(x.get("type") or "")
+        t0 = _gmt(x.get("startTimeGMT"))
+        if not kind or not t0:
+            continue
+        out.append({
+            "k": kind,
+            "t0": _num((t0 - t_start).total_seconds(), 1),          # seconds after the run started
+            "el": _num(x.get("elapsedDuration") or x.get("duration") or 0, 1),
+            "km": _num((x.get("distance") or 0) / 1000, 3),
+            "secs": _num(x.get("duration") or x.get("elapsedDuration") or 0, 1),
+            "hr": _num(x.get("averageHR")),
+            "maxHr": _num(x.get("maxHR")),
+            "gain": _elev(x.get("elevationGain")),
+            "loss": _elev(x.get("elevationLoss")),
+        })
+    out.sort(key=lambda v: v["t0"])
+    return out if any(v["k"] != "work" for v in out) else []
+
+
 _logged_weather = False
 
 
@@ -313,7 +364,9 @@ def write_details(g: Garmin, run: dict) -> None:
     run_id = run["id"]
     RUNS_DIR.mkdir(exist_ok=True)
     route, series = route_and_series(g, run_id)
-    detail = {"v": DETAIL_VERSION, "route": route, "laps": laps_for(g, run_id), "s": series, "wx": weather_for(g, run)}
+    laps = laps_for(g, run_id)
+    detail = {"v": DETAIL_VERSION, "route": route, "laps": laps, "s": series, "wx": weather_for(g, run),
+              "ivl": intervals_for(g, run_id, laps)}
     (RUNS_DIR / f"{run_id}.json").write_text(json.dumps(detail, separators=(",", ":")))
 
 
@@ -377,25 +430,6 @@ def rename_request() -> tuple[int, str] | None:
 
 
 
-def lap_probe(g: Garmin) -> None:
-    """Diagnostic (workflow input lap_probe): log what Garmin says about each lap's type for the given runs."""
-    for rid in [x for x in os.getenv("LAP_PROBE", "").replace(",", " ").split() if x.isdigit()]:
-        try:
-            laps = (g.get_activity_splits(int(rid)) or {}).get("lapDTOs") or []
-            log(f"probe {rid}: {len(laps)} laps; lap keys with 'type'/'intensity': "
-                f"{sorted({k for l in laps for k in l if 'ype' in k or 'ntens' in k})}")
-            log(f"probe {rid}: intensityType per lap: {[l.get('intensityType') for l in laps]}")
-            log(f"probe {rid}: other per-lap tags: {[(l.get('wktStepIndex'), l.get('messageIndex'), l.get('lapTrigger') if 'lapTrigger' in l else None) for l in laps][:12]}")
-        except Exception as e:  # noqa: BLE001
-            log(f"probe {rid}: splits failed: {e}")
-        try:
-            t = g.get_activity_typed_splits(int(rid)) or {}
-            sp = t.get("splits") or []
-            log(f"probe {rid}: typed splits: {[(x.get('type'), round((x.get('distance') or 0)/1000, 2), round(x.get('duration') or 0)) for x in sp][:40]}")
-            log(f"probe {rid}: typed split keys: {sorted(sp[0].keys()) if sp else None}")
-        except Exception as e:  # noqa: BLE001
-            log(f"probe {rid}: typed splits failed: {e}")
-
 
 def main() -> None:
     rename = rename_request()
@@ -405,8 +439,6 @@ def main() -> None:
     if rename:
         g.set_activity_name(str(rename[0]), rename[1])
         log(f"Renamed activity {rename[0]} in Garmin Connect.")
-    if os.getenv("LAP_PROBE"):
-        lap_probe(g)
 
     prev = load_previous()
     if prev:
@@ -425,7 +457,7 @@ def main() -> None:
 
     # Route + laps: every run from the recent window straight away, plus a few older ones per sync
     # (newest first) so the back catalogue fills in slowly without hammering Garmin.
-    have, no_wx = set(), set()           # runs with an up-to-date file; of those, runs not yet given weather
+    have, no_wx, no_ivl = set(), set(), set()   # runs with an up-to-date file; of those, runs lacking weather / lap types
     for f in (RUNS_DIR.glob("*.json") if RUNS_DIR.exists() else []):
         try:
             d = json.loads(f.read_text())
@@ -435,6 +467,8 @@ def main() -> None:
             have.add(int(f.stem))
             if "wx" not in d:
                 no_wx.add(int(f.stem))
+            if "ivl" not in d and needs_intervals(d.get("laps")):
+                no_ivl.add(int(f.stem))
     recent_cut = (date.today() - timedelta(days=RECENT_DAYS)).isoformat()
     missing = [r for r in runs if r["id"] not in have]
     todo = [r for r in missing if (r["start"] or "") >= recent_cut]
@@ -445,6 +479,7 @@ def main() -> None:
             write_details(g, r)
             have.add(r["id"])
             no_wx.discard(r["id"])
+            no_ivl.discard(r["id"])
             done += 1
             fails = 0
         except Exception as e:  # noqa: BLE001
@@ -481,8 +516,35 @@ def main() -> None:
             if fails >= 3:
                 break
 
-    remaining = len([r for r in runs if r["id"] not in have or r["id"] in no_wx])
-    log(f"Route/laps: fetched {done}; weather: fetched {wx_done}; {remaining} runs still to backfill.")
+    # Work / rest lap types for interval runs saved before kilom collected them (same pattern as weather).
+    iv_todo = [by_id[i] for i in no_ivl if i in by_id]
+    iv_todo.sort(key=lambda r: r["start"] or "", reverse=True)
+    iv_todo = [r for r in iv_todo if (r["start"] or "") >= recent_cut] + \
+              [r for r in iv_todo if (r["start"] or "") < recent_cut][:INTERVALS_PER_SYNC]
+    iv_done = fails = 0
+    for r in iv_todo:
+        f = RUNS_DIR / f"{r['id']}.json"
+        try:
+            d = json.loads(f.read_text())
+            d["ivl"] = intervals_for(g, r["id"], d.get("laps"))
+            f.write_text(json.dumps(d, separators=(",", ":")))
+            no_ivl.discard(r["id"])
+            iv_done += 1
+            fails = 0
+        except Exception as e:  # noqa: BLE001
+            if "404" in str(e) or "NotFound" in type(e).__name__:
+                d["ivl"] = []
+                f.write_text(json.dumps(d, separators=(",", ":")))
+                no_ivl.discard(r["id"])
+                continue
+            fails += 1
+            log(f"  lap types for {r['id']} failed ({type(e).__name__}).")
+            if fails >= 3:
+                break
+
+    remaining = len([r for r in runs if r["id"] not in have or r["id"] in no_wx or r["id"] in no_ivl])
+    log(f"Route/laps: fetched {done}; weather: fetched {wx_done}; lap types: fetched {iv_done}; "
+        f"{remaining} runs still to backfill.")
     if os.getenv("GITHUB_OUTPUT"):          # tells the workflow whether the heartbeat is still needed
         with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
             fh.write(f"backfill_remaining={remaining}\n")
