@@ -916,7 +916,7 @@
       const ivl = detail.ivl || [];
       const kinds = IVL_KINDS.filter(([k]) => ivl.some((v) => v.k === k));
       const filt = kinds.some(([k]) => k === ivlFilter) ? ivlFilter : "laps";
-      const seg = kinds.length ? `<div class="seg split-seg ivl-seg" role="tablist" aria-label="Show laps">
+      const seg = kinds.length ? `<div class="seg graph-toggles ivl-seg" role="tablist" aria-label="Show laps">
           ${[["laps", "All"], ...kinds].map(([k, l]) => `<button data-k="${k}" class="${k === filt ? "on" : ""}">${l}</button>`).join("")}
         </div>` : "";
       const wireSeg = () => body.querySelectorAll(".ivl-seg button").forEach((b) => b.onclick = () => {
