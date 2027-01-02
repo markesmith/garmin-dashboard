@@ -376,6 +376,27 @@ def rename_request() -> tuple[int, str] | None:
     return int(rid), name
 
 
+
+def lap_probe(g: Garmin) -> None:
+    """Diagnostic (workflow input lap_probe): log what Garmin says about each lap's type for the given runs."""
+    for rid in [x for x in os.getenv("LAP_PROBE", "").replace(",", " ").split() if x.isdigit()]:
+        try:
+            laps = (g.get_activity_splits(int(rid)) or {}).get("lapDTOs") or []
+            log(f"probe {rid}: {len(laps)} laps; lap keys with 'type'/'intensity': "
+                f"{sorted({k for l in laps for k in l if 'ype' in k or 'ntens' in k})}")
+            log(f"probe {rid}: intensityType per lap: {[l.get('intensityType') for l in laps]}")
+            log(f"probe {rid}: other per-lap tags: {[(l.get('wktStepIndex'), l.get('messageIndex'), l.get('lapTrigger') if 'lapTrigger' in l else None) for l in laps][:12]}")
+        except Exception as e:  # noqa: BLE001
+            log(f"probe {rid}: splits failed: {e}")
+        try:
+            t = g.get_activity_typed_splits(int(rid)) or {}
+            sp = t.get("splits") or []
+            log(f"probe {rid}: typed splits: {[(x.get('type'), round((x.get('distance') or 0)/1000, 2), round(x.get('duration') or 0)) for x in sp][:40]}")
+            log(f"probe {rid}: typed split keys: {sorted(sp[0].keys()) if sp else None}")
+        except Exception as e:  # noqa: BLE001
+            log(f"probe {rid}: typed splits failed: {e}")
+
+
 def main() -> None:
     rename = rename_request()
     g = login()
@@ -384,6 +405,8 @@ def main() -> None:
     if rename:
         g.set_activity_name(str(rename[0]), rename[1])
         log(f"Renamed activity {rename[0]} in Garmin Connect.")
+    if os.getenv("LAP_PROBE"):
+        lap_probe(g)
 
     prev = load_previous()
     if prev:
